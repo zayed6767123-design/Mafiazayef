@@ -36,14 +36,15 @@ export function PWAInstallButton() {
         onClick={() => void handleClick()}
         title="تثبيت اللعبة كتطبيق على جهازك"
         aria-label="تثبيت اللعبة كتطبيق"
-        className={`flex min-h-[40px] items-center gap-1.5 rounded-xl px-3 text-xs font-black transition active:scale-95 ${
+        className={`flex min-h-[40px] items-center gap-1.5 rounded-xl px-2.5 text-xs font-black transition active:scale-95 sm:px-3 ${
           isInstallable
-            ? 'bg-[#FFC928] text-black shadow hover:bg-[#ffd54f]'
-            : 'border border-[#FFC928]/50 bg-[#17171d] text-[#FFC928] hover:bg-[#FFC928]/15'
+            ? 'bg-[#F5B82E] text-black shadow hover:bg-[#ffd15c]'
+            : 'border border-[#F5B82E]/45 bg-[#12151e] text-[#F5B82E] hover:bg-[#F5B82E]/15'
         }`}
       >
         <Download className="h-4 w-4 shrink-0" />
-        <span className="whitespace-nowrap">تثبيت التطبيق</span>
+        <span className="whitespace-nowrap sm:hidden">تثبيت</span>
+        <span className="hidden whitespace-nowrap sm:inline">تثبيت التطبيق</span>
       </button>
 
       {showGuide && (
@@ -53,9 +54,9 @@ export function PWAInstallButton() {
             if (e.target === e.currentTarget) setShowGuide(false);
           }}
         >
-          <div className="w-full max-w-sm rounded-2xl border border-[#FFC928] bg-[#141418] p-5 text-right shadow-2xl">
+          <div className="w-full max-w-sm rounded-2xl border border-[#F5B82E]/70 bg-[#12151e] p-5 text-right shadow-2xl">
             <div className="mb-3 flex items-center justify-between border-b border-white/10 pb-2.5">
-              <h3 className="text-base font-black text-[#FFC928]">تثبيت اللعبة على جوالك</h3>
+              <h3 className="text-base font-black text-[#F5B82E]">تثبيت اللعبة على جوالك</h3>
               <button
                 type="button"
                 onClick={() => setShowGuide(false)}

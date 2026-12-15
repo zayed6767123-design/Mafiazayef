@@ -39,9 +39,9 @@ function ModalShell({ title, onClose, children }: ModalShellProps) {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="max-h-[86vh] w-full max-w-md overflow-y-auto rounded-2xl border border-[#FFC928]/60 bg-[#141418] p-5 shadow-2xl">
+      <div className="max-h-[86vh] w-full max-w-md overflow-y-auto rounded-2xl border border-[#F5B82E]/60 bg-[#12151e] p-5 shadow-2xl">
         <div className="mb-4 flex items-center justify-between border-b border-white/10 pb-3">
-          <h3 className="text-lg font-black text-[#FFC928]">{title}</h3>
+          <h3 className="text-lg font-black text-[#F5B82E]">{title}</h3>
           <button
             type="button"
             onClick={onClose}
@@ -161,14 +161,14 @@ export function SettingsModal({
               <img
                 src={user.avatar}
                 alt={user.displayName}
-                className="h-24 w-24 rounded-full border-2 border-[#FFC928] object-cover"
+                className="h-24 w-24 rounded-full border-2 border-[#F5B82E] object-cover"
               />
             ) : (
-              <div className="flex h-24 w-24 items-center justify-center rounded-full border-2 border-[#FFC928] bg-[#90002F] text-3xl font-black text-[#FFC928]">
+              <div className="flex h-24 w-24 items-center justify-center rounded-full border-2 border-[#F5B82E] bg-[#9F1239] text-3xl font-black text-[#F5B82E]">
                 {getInitialsAvatar(user.displayName)}
               </div>
             )}
-            <span className="inline-flex min-h-[38px] items-center gap-2 rounded-full border border-[#FFC928]/50 bg-zinc-900 px-4 text-xs font-bold text-[#FFC928] group-hover:bg-zinc-800">
+            <span className="inline-flex min-h-[38px] items-center gap-2 rounded-full border border-[#F5B82E]/50 bg-zinc-900 px-4 text-xs font-bold text-[#F5B82E] group-hover:bg-zinc-800">
               <Camera className="h-4 w-4" />
               تغيير الصورة الشخصية
             </span>
@@ -183,13 +183,13 @@ export function SettingsModal({
               type="text"
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
-              className="min-h-[44px] flex-1 rounded-xl border border-white/15 bg-[#1b1b22] px-3 text-sm text-white focus:border-[#FFC928] focus:outline-none"
+              className="min-h-[44px] flex-1 rounded-xl border border-white/15 bg-[#1b1b22] px-3 text-sm text-white focus:border-[#F5B82E] focus:outline-none"
             />
             <button
               type="button"
               disabled={saving}
               onClick={handleSaveDisplayName}
-              className="flex min-h-[44px] items-center gap-1 rounded-xl bg-[#FFC928] px-4 text-xs font-black text-black"
+              className="flex min-h-[44px] items-center gap-1 rounded-xl bg-[#F5B82E] px-4 text-xs font-black text-black"
             >
               <Check className="h-4 w-4" />
               حفظ
@@ -207,7 +207,7 @@ export function SettingsModal({
               dir="ltr"
               value={newUsername}
               onChange={(e) => setNewUsername(e.target.value)}
-              className="min-h-[44px] flex-1 rounded-xl border border-white/15 bg-[#1b1b22] px-3 text-left font-latin text-sm text-white focus:border-[#FFC928] focus:outline-none"
+              className="min-h-[44px] flex-1 rounded-xl border border-white/15 bg-[#1b1b22] px-3 text-left font-latin text-sm text-white focus:border-[#F5B82E] focus:outline-none"
             />
             <button
               type="button"
@@ -223,7 +223,7 @@ export function SettingsModal({
         <button
           type="button"
           onClick={onLogout}
-          className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#90002F] text-sm font-black text-white transition hover:bg-[#ad0039]"
+          className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#9F1239] text-sm font-black text-white transition hover:bg-[#ad0039]"
         >
           <LogOut className="h-4 w-4" />
           تسجيل الخروج
@@ -244,7 +244,7 @@ export function RulesModal({ onClose }: { onClose: () => void }) {
           type="button"
           onClick={() => setTab('mafia')}
           className={`min-h-[40px] rounded-lg text-xs font-black transition ${
-            tab === 'mafia' ? 'bg-[#FFC928] text-black' : 'text-zinc-300 hover:text-white'
+            tab === 'mafia' ? 'bg-[#F5B82E] text-black' : 'text-zinc-300 hover:text-white'
           }`}
         >
           مافيا زايد (4–14)
@@ -253,7 +253,7 @@ export function RulesModal({ onClose }: { onClose: () => void }) {
           type="button"
           onClick={() => setTab('imposter')}
           className={`min-h-[40px] rounded-lg text-xs font-black transition ${
-            tab === 'imposter' ? 'bg-[#90002F] text-white' : 'text-zinc-300 hover:text-white'
+            tab === 'imposter' ? 'bg-[#9F1239] text-white' : 'text-zinc-300 hover:text-white'
           }`}
         >
           إمبوستر زايد (3–12)
@@ -262,7 +262,7 @@ export function RulesModal({ onClose }: { onClose: () => void }) {
 
       {tab === 'mafia' ? (
         <div className="space-y-4 text-right text-sm leading-relaxed text-zinc-200">
-          <p className="rounded-xl border border-[#FFC928]/25 bg-[#FFC928]/10 p-3 text-xs font-bold text-[#FFC928]">
+          <p className="rounded-xl border border-[#F5B82E]/25 bg-[#F5B82E]/10 p-3 text-xs font-bold text-[#F5B82E]">
             الحد الأدنى 4 لاعبين. كل صباح يظهر دليل جنائي حقيقي (رقم المقعد، شهود العيان، سجل التصويت) لتشك في المافيا بحجة واضحة.
           </p>
 
@@ -275,10 +275,10 @@ export function RulesModal({ onClose }: { onClose: () => void }) {
                     src={info.image}
                     alt={info.title}
                     referrerPolicy="no-referrer"
-                    className="h-14 w-11 shrink-0 rounded-lg border border-[#FFC928]/50 object-cover"
+                    className="h-14 w-11 shrink-0 rounded-lg border border-[#F5B82E]/50 object-cover"
                   />
                   <div>
-                    <div className="font-black text-[#FFC928]">{info.title}</div>
+                    <div className="font-black text-[#F5B82E]">{info.title}</div>
                     <p className="mt-0.5 text-xs text-zinc-300">{info.description}</p>
                   </div>
                 </div>
@@ -307,10 +307,10 @@ export function RulesModal({ onClose }: { onClose: () => void }) {
                     src={info.image}
                     alt={info.title}
                     referrerPolicy="no-referrer"
-                    className="h-14 w-11 shrink-0 rounded-lg border border-[#FFC928]/50 object-cover"
+                    className="h-14 w-11 shrink-0 rounded-lg border border-[#F5B82E]/50 object-cover"
                   />
                   <div>
-                    <div className="font-black text-[#FFC928]">{info.title}</div>
+                    <div className="font-black text-[#F5B82E]">{info.title}</div>
                     <p className="mt-0.5 text-xs text-zinc-300">{info.description}</p>
                   </div>
                 </div>
@@ -361,7 +361,7 @@ export function AboutModal({
         />
 
         <div className="rounded-2xl border border-[#FFFC00]/45 bg-[#1b1b20] p-4 space-y-3">
-          <div className="text-base font-black text-[#FFC928]">
+          <div className="text-base font-black text-[#F5B82E]">
             عندك أي اقتراحات أو ملاحظات؟ تواصل مع المطور
           </div>
           <p className="text-xs leading-relaxed text-zinc-300">
@@ -461,7 +461,7 @@ export function QrShareModal({ roomCode, onClose, onNotify }: QrShareModalProps)
         </p>
 
         {qrDataUrl && (
-          <div className="mx-auto inline-block rounded-2xl border-2 border-[#FFC928] bg-white p-3 shadow-lg">
+          <div className="mx-auto inline-block rounded-2xl border-2 border-[#F5B82E] bg-white p-3 shadow-lg">
             <img src={qrDataUrl} alt="رمز QR لرابط اللعبة" className="h-52 w-52" />
           </div>
         )}
@@ -481,7 +481,7 @@ export function QrShareModal({ roomCode, onClose, onNotify }: QrShareModalProps)
         <button
           type="button"
           onClick={handleCopy}
-          className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#FFC928] text-sm font-black text-black transition hover:bg-[#ffd54f]"
+          className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#F5B82E] text-sm font-black text-black transition hover:bg-[#ffd54f]"
         >
           {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
           {copied ? 'تم نسخ الرابط' : 'نسخ رابط اللعبة'}
@@ -559,17 +559,17 @@ export function FriendsModal({
           {friends.map((f) => (
             <div
               key={f.username}
-              className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#1d1d24] p-3"
+              className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#181c28] p-3"
             >
               <div className="flex min-w-0 items-center gap-2.5">
                 {f.avatar ? (
                   <img
                     src={f.avatar}
                     alt={f.displayName}
-                    className="h-10 w-10 shrink-0 rounded-full border border-[#FFC928] object-cover"
+                    className="h-10 w-10 shrink-0 rounded-full border border-[#F5B82E] object-cover"
                   />
                 ) : (
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#FFC928] bg-[#90002F] font-black text-[#FFC928]">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#F5B82E] bg-[#9F1239] font-black text-[#F5B82E]">
                     {getInitialsAvatar(f.displayName)}
                   </div>
                 )}
@@ -593,7 +593,7 @@ export function FriendsModal({
                     onOpenDMWith({ username: f.username, displayName: f.displayName, avatar: f.avatar });
                   }}
                   title="مراسلة خاصة"
-                  className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl bg-[#FFC928] text-black"
+                  className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl bg-[#F5B82E] text-black"
                 >
                   <MessageCircle className="h-4 w-4" />
                 </button>
@@ -685,7 +685,7 @@ export function SearchUsersModal({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="ابحث باسم المستخدم أو الاسم..."
-            className="min-h-[46px] w-full rounded-xl border border-white/15 bg-black/70 pr-10 pl-3 text-sm text-white placeholder:text-zinc-500 focus:border-[#FFC928] focus:outline-none"
+            className="min-h-[46px] w-full rounded-xl border border-white/15 bg-black/70 pr-10 pl-3 text-sm text-white placeholder:text-zinc-500 focus:border-[#F5B82E] focus:outline-none"
           />
         </div>
 
@@ -698,17 +698,17 @@ export function SearchUsersModal({
             {results.map((u) => (
               <div
                 key={u.username}
-                className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#1d1d24] p-3"
+                className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#181c28] p-3"
               >
                 <div className="flex min-w-0 items-center gap-2.5">
                   {u.avatar ? (
                     <img
                       src={u.avatar}
                       alt={u.displayName}
-                      className="h-10 w-10 shrink-0 rounded-full border border-[#FFC928] object-cover"
+                      className="h-10 w-10 shrink-0 rounded-full border border-[#F5B82E] object-cover"
                     />
                   ) : (
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#FFC928] bg-[#90002F] font-black text-[#FFC928]">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#F5B82E] bg-[#9F1239] font-black text-[#F5B82E]">
                       {getInitialsAvatar(u.displayName)}
                     </div>
                   )}
@@ -726,7 +726,7 @@ export function SearchUsersModal({
                       onOpenDMWith({ username: u.username, displayName: u.displayName, avatar: u.avatar });
                     }}
                     title="محادثة خاصة"
-                    className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl bg-zinc-800 text-[#FFC928] hover:bg-zinc-700"
+                    className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl bg-zinc-800 text-[#F5B82E] hover:bg-zinc-700"
                   >
                     <MessageCircle className="h-4 w-4" />
                   </button>
@@ -737,7 +737,7 @@ export function SearchUsersModal({
                     className={`flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl ${
                       u.isFriend
                         ? 'bg-emerald-950 text-emerald-300'
-                        : 'bg-[#FFC928] text-black'
+                        : 'bg-[#F5B82E] text-black'
                     }`}
                   >
                     {u.isFriend ? <Check className="h-4 w-4" /> : <UserPlus className="h-4 w-4" />}
@@ -909,7 +909,7 @@ export function DMDrawer({
 
   return (
     <div className="fixed inset-0 z-50 flex justify-start bg-black/75 backdrop-blur-sm">
-      <div className="flex h-full w-full max-w-md flex-col border-l border-[#FFC928]/40 bg-[#121216] shadow-2xl">
+      <div className="flex h-full w-full max-w-md flex-col border-l border-[#F5B82E]/40 bg-[#121216] shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-white/10 bg-[#17171d] px-4 py-3">
           {selectedPeer ? (
@@ -917,7 +917,7 @@ export function DMDrawer({
               <button
                 type="button"
                 onClick={() => onSelectPeer(null)}
-                className="min-h-[40px] rounded-lg bg-zinc-800 px-2.5 text-xs font-bold text-[#FFC928]"
+                className="min-h-[40px] rounded-lg bg-zinc-800 px-2.5 text-xs font-bold text-[#F5B82E]"
               >
                 رجوع
               </button>
@@ -925,10 +925,10 @@ export function DMDrawer({
                 <img
                   src={selectedPeer.avatar}
                   alt={selectedPeer.displayName}
-                  className="h-9 w-9 rounded-full border border-[#FFC928] object-cover"
+                  className="h-9 w-9 rounded-full border border-[#F5B82E] object-cover"
                 />
               ) : (
-                <div className="flex h-9 w-9 items-center justify-center rounded-full border border-[#FFC928] bg-[#90002F] text-sm font-black text-[#FFC928]">
+                <div className="flex h-9 w-9 items-center justify-center rounded-full border border-[#F5B82E] bg-[#9F1239] text-sm font-black text-[#F5B82E]">
                   {getInitialsAvatar(selectedPeer.displayName)}
                 </div>
               )}
@@ -938,7 +938,7 @@ export function DMDrawer({
               </div>
             </div>
           ) : (
-            <div className="text-base font-black text-[#FFC928]">الرسائل الخاصة</div>
+            <div className="text-base font-black text-[#F5B82E]">الرسائل الخاصة</div>
           )}
 
           <button
@@ -970,17 +970,17 @@ export function DMDrawer({
                       avatar: f.avatar,
                     })
                   }
-                  className="flex min-h-[60px] w-full items-center justify-between rounded-xl border border-white/10 bg-[#1b1b22] p-3 text-right transition hover:border-[#FFC928]/50"
+                  className="flex min-h-[60px] w-full items-center justify-between rounded-xl border border-white/10 bg-[#1b1b22] p-3 text-right transition hover:border-[#F5B82E]/50"
                 >
                   <div className="flex items-center gap-3">
                     {f.avatar ? (
                       <img
                         src={f.avatar}
                         alt={f.displayName}
-                        className="h-10 w-10 rounded-full border border-[#FFC928] object-cover"
+                        className="h-10 w-10 rounded-full border border-[#F5B82E] object-cover"
                       />
                     ) : (
-                      <div className="flex h-10 w-10 items-center justify-center rounded-full border border-[#FFC928] bg-[#90002F] font-black text-[#FFC928]">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-full border border-[#F5B82E] bg-[#9F1239] font-black text-[#F5B82E]">
                         {getInitialsAvatar(f.displayName)}
                       </div>
                     )}
@@ -991,7 +991,7 @@ export function DMDrawer({
                       </div>
                     </div>
                   </div>
-                  <MessageCircle className="h-4 w-4 text-[#FFC928]" />
+                  <MessageCircle className="h-4 w-4 text-[#F5B82E]" />
                 </button>
               ))
             )}
@@ -1010,7 +1010,7 @@ export function DMDrawer({
                     <div key={m.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
                       <div
                         className={`max-w-[82%] rounded-2xl px-3.5 py-2 text-sm ${
-                          mine ? 'bg-[#90002F] text-white' : 'bg-[#23232c] text-zinc-100'
+                          mine ? 'bg-[#9F1239] text-white' : 'bg-[#23232c] text-zinc-100'
                         }`}
                       >
                         <div className="break-words leading-relaxed">{m.text}</div>
@@ -1028,11 +1028,11 @@ export function DMDrawer({
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 placeholder="اكتب رسالة خاصة..."
-                className="min-h-[44px] flex-1 rounded-xl border border-white/15 bg-[#1b1b22] px-3 text-sm text-white placeholder:text-zinc-500 focus:border-[#FFC928] focus:outline-none"
+                className="min-h-[44px] flex-1 rounded-xl border border-white/15 bg-[#1b1b22] px-3 text-sm text-white placeholder:text-zinc-500 focus:border-[#F5B82E] focus:outline-none"
               />
               <button
                 type="submit"
-                className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl bg-[#FFC928] text-black"
+                className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl bg-[#F5B82E] text-black"
               >
                 <Send className="h-4 w-4" />
               </button>

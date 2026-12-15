@@ -6,7 +6,6 @@ import path from 'node:path';
 import express from 'express';
 import { Server as SocketIOServer } from 'socket.io';
 import type { Socket } from 'socket.io';
-import { createServer as createViteServer } from 'vite';
 import {
   IMPOSTER_CATEGORIES,
   IMPOSTER_CATEGORY_LABELS,
@@ -46,7 +45,7 @@ const DISCONNECT_GRACE_GAME_MS = 90_000;
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const STORE_PATH = path.resolve(DATA_DIR, 'mafia-store.json');
 
-const REVEAL_SECONDS = 10;
+const REVEAL_SECONDS = 14;
 const NIGHT_SECONDS = 35;
 const IMPOSTER_HINTS_SECONDS = 45;
 const DAY_SECONDS = 55;
@@ -2466,6 +2465,7 @@ async function bootstrap() {
   });
 
   if (NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true, hmr: false },
       appType: 'spa',

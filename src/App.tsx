@@ -203,6 +203,7 @@ export default function App() {
       return;
     }
 
+    const wasLobby = prevPhaseRef.current === 'lobby';
     const phaseChanged = prevPhaseRef.current !== room.phase || prevRoundRef.current !== room.round;
     if (phaseChanged) {
       prevPhaseRef.current = room.phase;
@@ -213,6 +214,14 @@ export default function App() {
         setRoleCardFlipped(false);
         setShowRoleModal(true);
         playGameSound('reveal', globalMute);
+        if (wasLobby) {
+          showToast('بدأت اللعبة الآن! اكشف بطاقتك السرية');
+          try {
+            navigator.vibrate?.([120, 60, 120]);
+          } catch {
+            // ignore unsupported
+          }
+        }
       } else if (room.phase === 'night') {
         setShowRoleModal(false);
         playGameSound('night', globalMute);
@@ -569,7 +578,7 @@ export default function App() {
           className={`fixed bottom-6 left-1/2 z-[100] w-[90%] max-w-sm -translate-x-1/2 rounded-xl border px-4 py-3 text-center text-sm font-extrabold shadow-2xl transition ${
             toast.isError
               ? 'border-rose-500 bg-rose-950/95 text-rose-200'
-              : 'border-[#FFC928] bg-[#141418]/95 text-white'
+              : 'border-[#F5B82E] bg-[#12151e]/95 text-white'
           }`}
         >
           {toast.text}
