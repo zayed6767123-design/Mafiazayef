@@ -1,6 +1,20 @@
+import type { ImposterCategoryId } from './data/imposterWords.ts';
+
+export type GameType = 'mafia' | 'imposter';
+
 export type RoleType = 'mafia' | 'doctor' | 'detective' | 'citizen';
 
-export type GamePhase = 'lobby' | 'reveal' | 'night' | 'day' | 'voting' | 'gameover';
+export type ImposterRoleType = 'insider' | 'imposter';
+
+export type GamePhase =
+  | 'lobby'
+  | 'reveal'
+  | 'night'
+  | 'hints'
+  | 'day'
+  | 'voting'
+  | 'imposter_guess'
+  | 'gameover';
 
 export interface PublicUser {
   username: string;
@@ -23,13 +37,16 @@ export interface RoomPlayer {
   username: string;
   displayName: string;
   avatar: string;
+  seatNumber: number;
   isHost: boolean;
   online: boolean;
   alive: boolean;
   micActive: boolean;
   hasActed: boolean;
   hasVoted: boolean;
-  role?: RoleType; // Only populated at gameover or privately for self/mafia
+  hasSubmittedHint: boolean;
+  role?: RoleType; // Populated at gameover in Mafia
+  imposterRole?: ImposterRoleType; // Populated at gameover in Imposter
 }
 
 export interface ChatMessage {
@@ -57,32 +74,111 @@ export interface DetectiveClue {
   round: number;
 }
 
+export interface DawnClue {
+  id: string;
+  round: number;
+  title: string;
+  text: string;
+}
+
+export interface VoteDetailRecord {
+  voterUsername: string;
+  voterName: string;
+  targetUsername: string; // username or 'skip'
+  targetName: string;
+}
+
+export interface VotingRoundHistory {
+  round: number;
+  outcomeText: string;
+  votes: VoteDetailRecord[];
+}
+
+export interface PlayerAccusation {
+  id: string;
+  accuserUsername: string;
+  accuserName: string;
+  targetUsername: string;
+  targetName: string;
+  reason: string;
+  timestamp: number;
+}
+
+export interface ImposterHintEntry {
+  username: string;
+  displayName: string;
+  text: string;
+  viaVoice: boolean;
+  round: number;
+}
+
 export interface RoomStatePayload {
   code: string;
+  gameType: GameType;
   hostUsername: string;
   phase: GamePhase;
   round: number;
   timerSeconds: number;
   phaseEndsAt: number | null;
   lastEventText: string;
-  winner: 'mafia' | 'town' | null;
+  winner: 'mafia' | 'town' | 'insiders' | 'imposter' | null;
   players: RoomPlayer[];
   votesSummary: Record<string, number>;
   skipVotes: number;
   roomMessages: ChatMessage[];
+  // Mafia deduction & history
+  dawnClues: DawnClue[];
+  voteHistory: VotingRoundHistory[];
+  accusations: PlayerAccusation[];
+  // Imposter config & public state
+  imposterCategory: ImposterCategoryId;
+  activeCategoryLabel: string;
+  imposterCountSetting: 1 | 2;
+  imposterHints: ImposterHintEntry[];
+  imposterPrompt: string;
+  imposterGuessOptions: string[];
+  imposterGuessedWord: string | null;
+  secretWordRevealed: string | null;
+  caughtImposterName: string | null;
 }
 
 export interface PrivateGameStatePayload {
+  // Mafia private state
   role: RoleType | null;
   mafiaTeammates: string[];
-  mafiaVotes: Record<string, string>; // mafiaUsername -> targetUsername
+  mafiaVotes: Record<string, string>;
   nightChoice: string | null;
-  dayVoteChoice: string | null; // username or 'skip'
   detectiveClues: DetectiveClue[];
   mafiaMessages: ChatMessage[];
+  // Imposter private state
+  imposterRole: ImposterRoleType | null;
+  secretWord: string | null;
+  imposterTeammates: string[];
+  myHintSubmitted: boolean;
+  myHintText: string | null;
+  // Shared
+  dayVoteChoice: string | null;
   spectatorMessages: ChatMessage[];
   deathReason: string | null;
 }
+
+export const ACCUSE_REASONS_MAFIA: string[] = [
+  'ينطبق عليه الدليل الجنائي',
+  'صوّت ضد لاعب بريء',
+  'تخطّى التصويت بشكل مريب',
+  'دفاعه ضعيف أو متوتر',
+  'ساكت ويحاول يضيع النقاش',
+  'يتهم الناس بدون سبب واضح',
+];
+
+export const ACCUSE_REASONS_IMPOSTER: string[] = [
+  'تلميحه عام ومش محدد',
+  'تلميحه بعيد عن الكلمة',
+  'متردد أو يقلّد تلميحات غيره',
+  'يحاول يغيّر الموضوع',
+  'صوّت بشكل غريب ومريب',
+  'إجابته عن السؤال ما تقنع',
+];
 
 export const ROLE_META: Record<
   RoleType,
@@ -122,10 +218,36 @@ export const ROLE_META: Record<
   citizen: {
     title: 'المواطن',
     english: 'CITIZEN',
-    description: 'استمع للنقاش، حلل التلميحات، وصوّت نهاراً لكشف المافيا وحماية المدينة.',
+    description: 'استمع للنقاش، حلل الأدلة الجنائية وسجل التصويت، وصوّت لكشف المافيا.',
     image: '/src/assets/images/role_citizen_1797334151202.jpg',
     accentColor: '#FFC928',
     badgeBg: 'bg-amber-950/90 border-amber-400 text-amber-200',
+  },
+};
+
+export const IMPOSTER_ROLE_META: Record<
+  ImposterRoleType,
+  {
+    title: string;
+    english: string;
+    description: string;
+    image: string;
+    badgeBg: string;
+  }
+> = {
+  insider: {
+    title: 'داخل السالفة',
+    english: 'INSIDER',
+    description: 'أنت تعرف الكلمة السرية! أعطِ تلميحاً ذكياً لا يكشفها للإمبوستر، واكتشف من يتصنّع المعرفة.',
+    image: '/src/assets/images/role_insider_1797339583364.jpg',
+    badgeBg: 'bg-emerald-950/90 border-emerald-500 text-emerald-200',
+  },
+  imposter: {
+    title: 'الإمبوستر (برا السالفة)',
+    english: 'IMPOSTER',
+    description: 'أنت لا تعرف الكلمة السرية! استنتجها من تلميحاتهم وموّه عليهم، ولو كشفوك حاول تخمين الكلمة لسرقة الفوز.',
+    image: '/src/assets/images/role_imposter_1797339583569.jpg',
+    badgeBg: 'bg-rose-950/90 border-rose-500 text-rose-200',
   },
 };
 

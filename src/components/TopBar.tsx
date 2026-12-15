@@ -59,8 +59,8 @@ export function TopBar({
             </button>
           ) : (
             <div className="flex items-center gap-2 px-1">
-              <span className="text-base font-extrabold tracking-wide text-[#FFC928]">
-                المافيا
+              <span className="text-base font-extrabold tracking-wide text-[#FFC928] whitespace-nowrap">
+                ألعاب زايد
               </span>
               <span className="font-latin text-xs font-bold text-zinc-400">ZAYED</span>
             </div>

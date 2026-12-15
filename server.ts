@@ -7,17 +7,30 @@ import express from 'express';
 import { Server as SocketIOServer } from 'socket.io';
 import type { Socket } from 'socket.io';
 import { createServer as createViteServer } from 'vite';
+import {
+  IMPOSTER_CATEGORIES,
+  IMPOSTER_CATEGORY_LABELS,
+  IMPOSTER_QUESTION_PROMPTS,
+  type ImposterCategoryId,
+} from './src/data/imposterWords.ts';
 import type {
   ChatMessage,
+  DawnClue,
   DetectiveClue,
   DirectMessage,
   GamePhase,
+  GameType,
+  ImposterHintEntry,
+  ImposterRoleType,
+  PlayerAccusation,
   PrivateGameStatePayload,
   PublicUser,
   RoleType,
   RoomPlayer,
   RoomStatePayload,
   SearchUserItem,
+  VoteDetailRecord,
+  VotingRoundHistory,
 } from './src/types.ts';
 
 // -------------------------
@@ -35,9 +48,15 @@ const STORE_PATH = path.resolve(DATA_DIR, 'mafia-store.json');
 
 const REVEAL_SECONDS = 10;
 const NIGHT_SECONDS = 35;
-const DAY_SECONDS = 45;
+const IMPOSTER_HINTS_SECONDS = 45;
+const DAY_SECONDS = 55;
 const VOTING_SECONDS = 35;
-const MIN_PLAYERS_TO_START = 4;
+const IMPOSTER_GUESS_SECONDS = 22;
+
+const MIN_PLAYERS_MAFIA = 4;
+const MAX_PLAYERS_MAFIA = 14;
+const MIN_PLAYERS_IMPOSTER = 3;
+const MAX_PLAYERS_IMPOSTER = 12;
 
 // -------------------------
 // Persistent Store Types
@@ -67,11 +86,13 @@ interface InternalPlayer {
   username: string;
   displayName: string;
   avatar: string;
+  seatNumber: number;
   isHost: boolean;
   online: boolean;
   alive: boolean;
   micActive: boolean;
   role: RoleType | null;
+  imposterRole: ImposterRoleType | null;
   deathReason: string | null;
   detectiveClues: DetectiveClue[];
   disconnectTimer: ReturnType<typeof setTimeout> | null;
@@ -79,19 +100,40 @@ interface InternalPlayer {
 
 interface InternalRoom {
   code: string;
+  gameType: GameType;
   hostUsername: string;
   phase: GamePhase;
   round: number;
   phaseEndsAt: number | null;
   timerHandle: ReturnType<typeof setInterval> | null;
   lastEventText: string;
-  winner: 'mafia' | 'town' | null;
+  winner: 'mafia' | 'town' | 'insiders' | 'imposter' | null;
   players: Map<string, InternalPlayer>;
-  mafiaTargets: Map<string, string>; // mafiaUsername -> targetUsername
+  // Mafia fields
+  mafiaTargets: Map<string, string>;
   doctorTarget: string | null;
   detectiveTarget: string | null;
-  dayVotes: Map<string, string>; // voterUsername -> targetUsername | 'skip'
+  dawnClues: DawnClue[];
+  usedClueKinds: Set<string>;
+  spokeLastDay: Set<string>;
+  // Shared voting & accusations
+  dayVotes: Map<string, string>;
   daySkipReady: Set<string>;
+  voteHistory: VotingRoundHistory[];
+  accusations: PlayerAccusation[];
+  // Imposter fields
+  imposterCategory: ImposterCategoryId;
+  activeCategoryLabel: string;
+  imposterCountSetting: 1 | 2;
+  secretWord: string | null;
+  imposterHintsCurrent: Map<string, ImposterHintEntry>;
+  imposterHintsAll: ImposterHintEntry[];
+  imposterPrompt: string;
+  imposterGuessOptions: string[];
+  imposterGuessedWord: string | null;
+  caughtImposterUsername: string | null;
+  caughtImposterName: string | null;
+  // Chat channels
   roomMessages: ChatMessage[];
   mafiaMessages: ChatMessage[];
   spectatorMessages: ChatMessage[];
@@ -278,10 +320,19 @@ function getRoleArabicName(role: RoleType | null): string {
   }
 }
 
+function renumberSeats(room: InternalRoom): void {
+  let seat = 1;
+  for (const p of room.players.values()) {
+    p.seatNumber = seat;
+    seat += 1;
+  }
+}
+
 function buildPublicRoomState(room: InternalRoom): RoomStatePayload {
   const players: RoomPlayer[] = [];
   for (const p of room.players.values()) {
     const hasActed =
+      room.gameType === 'mafia' &&
       room.phase === 'night' &&
       p.alive &&
       ((p.role === 'mafia' && room.mafiaTargets.has(p.username)) ||
@@ -289,18 +340,24 @@ function buildPublicRoomState(room: InternalRoom): RoomStatePayload {
         (p.role === 'detective' && room.detectiveTarget !== null));
 
     const hasVoted = room.phase === 'voting' && p.alive && room.dayVotes.has(p.username);
+    const hasSubmittedHint =
+      room.gameType === 'imposter' && room.phase === 'hints' && p.alive && room.imposterHintsCurrent.has(p.username);
 
     players.push({
       username: p.username,
       displayName: p.displayName,
       avatar: p.avatar,
+      seatNumber: p.seatNumber,
       isHost: p.username === room.hostUsername,
       online: p.online,
       alive: p.alive,
       micActive: p.micActive,
       hasActed,
       hasVoted,
-      role: room.phase === 'gameover' ? p.role ?? undefined : undefined,
+      hasSubmittedHint,
+      role: room.gameType === 'mafia' && room.phase === 'gameover' ? p.role ?? undefined : undefined,
+      imposterRole:
+        room.gameType === 'imposter' && room.phase === 'gameover' ? p.imposterRole ?? undefined : undefined,
     });
   }
 
@@ -319,6 +376,7 @@ function buildPublicRoomState(room: InternalRoom): RoomStatePayload {
 
   return {
     code: room.code,
+    gameType: room.gameType,
     hostUsername: room.hostUsername,
     phase: room.phase,
     round: room.round,
@@ -330,6 +388,18 @@ function buildPublicRoomState(room: InternalRoom): RoomStatePayload {
     votesSummary,
     skipVotes,
     roomMessages: room.roomMessages.slice(-80),
+    dawnClues: [...room.dawnClues],
+    voteHistory: [...room.voteHistory],
+    accusations: [...room.accusations],
+    imposterCategory: room.imposterCategory,
+    activeCategoryLabel: room.activeCategoryLabel,
+    imposterCountSetting: room.imposterCountSetting,
+    imposterHints: [...room.imposterHintsAll],
+    imposterPrompt: room.imposterPrompt,
+    imposterGuessOptions: room.phase === 'imposter_guess' ? [...room.imposterGuessOptions] : [],
+    imposterGuessedWord: room.imposterGuessedWord,
+    secretWordRevealed: room.phase === 'gameover' ? room.secretWord : null,
+    caughtImposterName: room.caughtImposterName,
   };
 }
 
@@ -341,15 +411,20 @@ function buildPrivateStateForPlayer(room: InternalRoom, username: string): Priva
       mafiaTeammates: [],
       mafiaVotes: {},
       nightChoice: null,
-      dayVoteChoice: null,
       detectiveClues: [],
       mafiaMessages: [],
+      imposterRole: null,
+      secretWord: null,
+      imposterTeammates: [],
+      myHintSubmitted: false,
+      myHintText: null,
+      dayVoteChoice: null,
       spectatorMessages: [],
       deathReason: null,
     };
   }
 
-  const isMafia = player.role === 'mafia';
+  const isMafia = room.gameType === 'mafia' && player.role === 'mafia';
   const mafiaTeammates: string[] = [];
   if (isMafia) {
     for (const p of room.players.values()) {
@@ -367,22 +442,44 @@ function buildPrivateStateForPlayer(room: InternalRoom, username: string): Priva
   }
 
   let nightChoice: string | null = null;
-  if (player.role === 'mafia') {
-    nightChoice = room.mafiaTargets.get(username) || null;
-  } else if (player.role === 'doctor') {
-    nightChoice = room.doctorTarget;
-  } else if (player.role === 'detective') {
-    nightChoice = room.detectiveTarget;
+  if (room.gameType === 'mafia') {
+    if (player.role === 'mafia') {
+      nightChoice = room.mafiaTargets.get(username) || null;
+    } else if (player.role === 'doctor') {
+      nightChoice = room.doctorTarget;
+    } else if (player.role === 'detective') {
+      nightChoice = room.detectiveTarget;
+    }
   }
+
+  const isImposter = room.gameType === 'imposter' && player.imposterRole === 'imposter';
+  const imposterTeammates: string[] = [];
+  if (isImposter) {
+    for (const p of room.players.values()) {
+      if (p.imposterRole === 'imposter' && p.username !== username) {
+        imposterTeammates.push(p.username);
+      }
+    }
+  }
+
+  const currentHint = room.imposterHintsCurrent.get(username);
 
   return {
     role: player.role,
     mafiaTeammates,
     mafiaVotes,
     nightChoice,
-    dayVoteChoice: room.dayVotes.get(username) || null,
     detectiveClues: [...player.detectiveClues],
     mafiaMessages: isMafia ? room.mafiaMessages.slice(-60) : [],
+    imposterRole: player.imposterRole,
+    secretWord:
+      room.gameType === 'imposter' && (player.imposterRole === 'insider' || room.phase === 'gameover')
+        ? room.secretWord
+        : null,
+    imposterTeammates,
+    myHintSubmitted: Boolean(currentHint),
+    myHintText: currentHint?.text || null,
+    dayVoteChoice: room.dayVotes.get(username) || null,
     spectatorMessages: !player.alive || room.phase === 'gameover' ? room.spectatorMessages.slice(-60) : [],
     deathReason: player.deathReason,
   };
@@ -439,7 +536,7 @@ function startPhaseTimer(room: InternalRoom, durationSeconds: number, onExpire: 
   }, 500);
 }
 
-function checkWinCondition(room: InternalRoom): 'mafia' | 'town' | null {
+function checkMafiaWinCondition(room: InternalRoom): 'mafia' | 'town' | null {
   let aliveMafia = 0;
   let aliveTown = 0;
   for (const p of room.players.values()) {
@@ -452,7 +549,24 @@ function checkWinCondition(room: InternalRoom): 'mafia' | 'town' | null {
   return null;
 }
 
-function finishGame(room: InternalRoom, winner: 'mafia' | 'town', summary: string): void {
+function checkImposterWinCondition(room: InternalRoom): 'insiders' | 'imposter' | null {
+  let aliveImposters = 0;
+  let aliveInsiders = 0;
+  for (const p of room.players.values()) {
+    if (!p.alive) continue;
+    if (p.imposterRole === 'imposter') aliveImposters += 1;
+    else aliveInsiders += 1;
+  }
+  if (aliveImposters === 0) return 'insiders';
+  if (aliveInsiders <= aliveImposters) return 'imposter';
+  return null;
+}
+
+function finishGame(
+  room: InternalRoom,
+  winner: 'mafia' | 'town' | 'insiders' | 'imposter',
+  summary: string
+): void {
   clearRoomTimer(room);
   room.phase = 'gameover';
   room.phaseEndsAt = null;
@@ -462,6 +576,108 @@ function finishGame(room: InternalRoom, winner: 'mafia' | 'town', summary: strin
   emitRoomState(room);
 }
 
+function recordVoteHistory(room: InternalRoom, outcomeText: string): void {
+  const votes: VoteDetailRecord[] = [];
+  for (const [voterUsername, target] of room.dayVotes.entries()) {
+    const voter = room.players.get(voterUsername);
+    const targetPlayer = target === 'skip' ? null : room.players.get(target);
+    votes.push({
+      voterUsername,
+      voterName: voter ? `${voter.displayName} (#${voter.seatNumber})` : voterUsername,
+      targetUsername: target,
+      targetName: target === 'skip' ? 'تخطي التصويت' : targetPlayer ? `${targetPlayer.displayName} (#${targetPlayer.seatNumber})` : target,
+    });
+  }
+  if (votes.length > 0) {
+    room.voteHistory.push({
+      round: room.round,
+      outcomeText,
+      votes,
+    });
+  }
+}
+
+// -------------------------
+// Mafia Dawn Forensic Clues (100% truthful about an alive Mafia)
+// -------------------------
+function generateMafiaDawnClue(room: InternalRoom, victimSeat: number | null): DawnClue | null {
+  const alivePlayers = [...room.players.values()].filter((p) => p.alive);
+  const aliveMafia = alivePlayers.filter((p) => p.role === 'mafia');
+  if (aliveMafia.length === 0 || alivePlayers.length <= 2) return null;
+
+  const focus = aliveMafia[crypto.randomInt(0, aliveMafia.length)];
+  const totalSeats = room.players.size;
+  const halfSeat = Math.ceil(totalSeats / 2);
+
+  interface CandidateClue {
+    key: string;
+    title: string;
+    text: string;
+  }
+
+  const candidates: CandidateClue[] = [];
+
+  // 1. Parity clue (half of seats)
+  const isEven = focus.seatNumber % 2 === 0;
+  candidates.push({
+    key: `parity_${room.round}`,
+    title: 'أثر رقم المقعد',
+    text: `عُثر في مسرح الجريمة على أثر مقعد يحمل رقماً ${isEven ? 'زوجياً (#2، #4، #6...)' : 'فردياً (#1، #3، #5...)'} لأحد أفراد المافيا.`,
+  });
+
+  // 2. Range clue when enough seats
+  if (totalSeats >= 5) {
+    const inFirstHalf = focus.seatNumber <= halfSeat;
+    candidates.push({
+      key: `range_${room.round}`,
+      title: 'شاهد عيان',
+      text: inFirstHalf
+        ? `أفاد شاهد عيان أن أحد أفراد المافيا يجلس ضمن المقاعد الأولى (من #1 إلى #${halfSeat}).`
+        : `أفاد شاهد عيان أن أحد أفراد المافيا يجلس ضمن المقاعد الأخيرة (من #${halfSeat + 1} إلى #${totalSeats}).`,
+    });
+  }
+
+  // 3. Neighbor clue relative to victim
+  if (victimSeat !== null && alivePlayers.length >= 4) {
+    const dist = Math.abs(focus.seatNumber - victimSeat);
+    const isNear = dist <= 2;
+    candidates.push({
+      key: `neighbor_${room.round}`,
+      title: 'حركة ليلية قريبة',
+      text: isNear
+        ? `سُمعت خطوات مسرعة قرب المقعد #${victimSeat} — أحد المافيا يجلس قريباً منه (بفارق مقعدين أو أقل).`
+        : `نفّذ أحد المافيا تحركه من جهة بعيدة عن المقعد #${victimSeat} (بفارق 3 مقاعد فأكثر).`,
+    });
+  }
+
+  // 4. Activity clue from previous day
+  if (room.round >= 2) {
+    const wasActive = room.spokeLastDay.has(focus.username);
+    candidates.push({
+      key: `activity_${room.round}`,
+      title: 'سلوك النقاش',
+      text: wasActive
+        ? 'تشير التحريات أن أحد المافيا الأحياء كان متفاعلاً بالكلام أو الشات في الجولة السابقة.'
+        : 'تشير التحريات أن أحد المافيا الأحياء التزم الصمت في الشات ولم يفتح المايك في الجولة السابقة.',
+    });
+  }
+
+  const unused = candidates.filter((c) => !room.usedClueKinds.has(c.key.split('_')[0]));
+  const pool = unused.length > 0 ? unused : candidates;
+  const picked = pool[crypto.randomInt(0, pool.length)];
+  room.usedClueKinds.add(picked.key.split('_')[0]);
+
+  return {
+    id: makeMessageId(),
+    round: room.round,
+    title: picked.title,
+    text: picked.text,
+  };
+}
+
+// -------------------------
+// Mafia Phase Machine
+// -------------------------
 function assignRolesForPlayers(playerUsernames: string[]): Map<string, RoleType> {
   const count = playerUsernames.length;
   const mafiaCount = count >= 9 ? 3 : count >= 6 ? 2 : 1;
@@ -491,6 +707,7 @@ function enterNightPhase(room: InternalRoom): void {
   room.detectiveTarget = null;
   room.dayVotes.clear();
   room.daySkipReady.clear();
+  room.accusations = [];
   room.lastEventText = `بدأت الليلة ${room.round}.. على المافيا والطبيب والمحقق تنفيذ مهامهم بسرية.`;
   pushSystemMessage(room, `🌙 حلّ الظلام — الليلة ${room.round}`);
 
@@ -514,7 +731,6 @@ function resolveNightPhase(room: InternalRoom): void {
   if (room.phase !== 'night') return;
   clearRoomTimer(room);
 
-  // Tally Mafia target (plurality, last vote breaks tie)
   let chosenTarget: string | null = null;
   if (room.mafiaTargets.size > 0) {
     const counts = new Map<string, number>();
@@ -530,23 +746,25 @@ function resolveNightPhase(room: InternalRoom): void {
     }
   }
 
+  let victimSeat: number | null = null;
   let dawnSummary = 'أشرق الصباح.. مرّت الليلة بهدوء دون أي إصابات.';
   if (chosenTarget) {
     const victim = room.players.get(chosenTarget);
     if (victim && victim.alive) {
+      victimSeat = victim.seatNumber;
       if (room.doctorTarget === chosenTarget) {
         dawnSummary = `أشرق الصباح! حاولت المافيا استهداف أحد السكان، لكن الطبيب أنقذه في اللحظة الحاسمة!`;
       } else {
         victim.alive = false;
         victim.deathReason = `تمت تصفيتك ليلاً على يد المافيا في الجولة ${room.round}.`;
-        dawnSummary = `أشرق الصباح على خبر مفجع: تم العثور على ${victim.displayName} مقتولاً هذه الليلة!`;
+        dawnSummary = `أشرق الصباح على خبر مفجع: تم العثور على ${victim.displayName} (#${victim.seatNumber}) مقتولاً هذه الليلة!`;
       }
     }
   }
 
   pushSystemMessage(room, `☀️ ${dawnSummary}`);
 
-  const win = checkWinCondition(room);
+  const win = checkMafiaWinCondition(room);
   if (win) {
     finishGame(
       room,
@@ -558,14 +776,36 @@ function resolveNightPhase(room: InternalRoom): void {
     return;
   }
 
+  // Generate a truthful forensic clue for the Day discussion
+  const clue = generateMafiaDawnClue(room, victimSeat);
+  if (clue) {
+    room.dawnClues.push(clue);
+    pushSystemMessage(room, `🔎 دليل الفجر (${clue.title}): ${clue.text}`);
+  }
+
   enterDayPhase(room, dawnSummary);
 }
 
+// -------------------------
+// Shared Day & Voting Phases (Mafia + Imposter)
+// -------------------------
 function enterDayPhase(room: InternalRoom, announcement: string): void {
   room.phase = 'day';
   room.dayVotes.clear();
   room.daySkipReady.clear();
+  room.accusations = [];
+  room.spokeLastDay.clear();
+  for (const p of room.players.values()) {
+    if (p.alive && p.micActive) {
+      room.spokeLastDay.add(p.username);
+    }
+  }
   room.lastEventText = announcement;
+
+  if (room.gameType === 'imposter') {
+    room.imposterPrompt = IMPOSTER_QUESTION_PROMPTS[crypto.randomInt(0, IMPOSTER_QUESTION_PROMPTS.length)];
+    pushSystemMessage(room, `🗣️ بدأ النقاش في الجولة ${room.round}! راجعوا التلميحات ووجّهوا الشكوك.`);
+  }
 
   startPhaseTimer(room, DAY_SECONDS, () => enterVotingPhase(room));
   emitRoomState(room);
@@ -577,8 +817,14 @@ function enterVotingPhase(room: InternalRoom): void {
   room.phase = 'voting';
   room.dayVotes.clear();
   room.daySkipReady.clear();
-  room.lastEventText = 'بدأ التصويت العلني! اختر من تشك بأنه من المافيا أو اختر تخطي التصويت.';
-  pushSystemMessage(room, '⚖️ حان وقت التصويت لطرد المشتبه به.');
+  room.lastEventText =
+    room.gameType === 'imposter'
+      ? 'حان وقت التصويت! اختر من تعتقد أنه الإمبوستر (برا السالفة).'
+      : 'بدأ التصويت العلني! اختر من تشك بأنه من المافيا أو اختر تخطي التصويت.';
+  pushSystemMessage(
+    room,
+    room.gameType === 'imposter' ? '⚖️ بدأ التصويت لكشف الإمبوستر!' : '⚖️ حان وقت التصويت لطرد المشتبه به.'
+  );
 
   startPhaseTimer(room, VOTING_SECONDS, () => resolveVotingPhase(room));
   emitRoomState(room);
@@ -618,6 +864,12 @@ function resolveVotingPhase(room: InternalRoom): void {
     }
   }
 
+  if (room.gameType === 'imposter') {
+    resolveImposterVoting(room, topTarget, topVotes, isTie, skipCount);
+    return;
+  }
+
+  // Mafia voting resolution
   let voteSummary = '';
   if (!topTarget || isTie || skipCount >= topVotes) {
     voteSummary = 'انتهى التصويت دون طرد أي لاعب (تعادل أو أغلبية لتخطي التصويت).';
@@ -626,15 +878,16 @@ function resolveVotingPhase(room: InternalRoom): void {
     if (exiled && exiled.alive) {
       exiled.alive = false;
       exiled.deathReason = `قررت المدينة طردك بالتصويت في الجولة ${room.round}.`;
-      voteSummary = `تم طرد ${exiled.displayName} بالتصويت! دوره الحقيقي كان: ${getRoleArabicName(exiled.role)}.`;
+      voteSummary = `تم طرد ${exiled.displayName} (#${exiled.seatNumber}) بالتصويت! دوره الحقيقي كان: ${getRoleArabicName(exiled.role)}.`;
     } else {
       voteSummary = 'انتهى التصويت دون تنفيذ أي طرد.';
     }
   }
 
+  recordVoteHistory(room, voteSummary);
   pushSystemMessage(room, `🗳️ ${voteSummary}`);
 
-  const win = checkWinCondition(room);
+  const win = checkMafiaWinCondition(room);
   if (win) {
     finishGame(
       room,
@@ -650,6 +903,169 @@ function resolveVotingPhase(room: InternalRoom): void {
   enterNightPhase(room);
 }
 
+// -------------------------
+// Imposter Game Engine (إمبوستر زايد)
+// -------------------------
+function enterImposterHintsPhase(room: InternalRoom): void {
+  room.phase = 'hints';
+  room.round += 1;
+  room.imposterHintsCurrent.clear();
+  room.dayVotes.clear();
+  room.daySkipReady.clear();
+  room.accusations = [];
+  room.lastEventText = `الجولة ${room.round} (الفئة: ${room.activeCategoryLabel}): على كل لاعب كتابة تلميح قصير أو تأكيد تلميحه الصوتي!`;
+  pushSystemMessage(room, `💡 بدأت جولة التلميحات #${room.round} — الفئة: ${room.activeCategoryLabel}`);
+
+  startPhaseTimer(room, IMPOSTER_HINTS_SECONDS, () => finishImposterHintsPhase(room));
+  emitRoomState(room);
+}
+
+function areAllImposterHintsSubmitted(room: InternalRoom): boolean {
+  const aliveOnline = [...room.players.values()].filter((p) => p.alive && p.online);
+  return aliveOnline.length > 0 && aliveOnline.every((p) => room.imposterHintsCurrent.has(p.username));
+}
+
+function finishImposterHintsPhase(room: InternalRoom): void {
+  if (room.phase !== 'hints') return;
+  clearRoomTimer(room);
+
+  // Fill placeholder for players who didn't submit before timeout
+  for (const p of room.players.values()) {
+    if (p.alive && !room.imposterHintsCurrent.has(p.username)) {
+      const entry: ImposterHintEntry = {
+        username: p.username,
+        displayName: p.displayName,
+        text: 'لم يكتب تلميحاً في الوقت المحدد',
+        viaVoice: false,
+        round: room.round,
+      };
+      room.imposterHintsCurrent.set(p.username, entry);
+      room.imposterHintsAll.push(entry);
+    }
+  }
+
+  enterDayPhase(
+    room,
+    `انتهت مرحلة التلميحات! راجعوا تلميحات كل لاعب وناقشوا بالصوت أو الشات لكشف الإمبوستر.`
+  );
+}
+
+function resolveImposterVoting(
+  room: InternalRoom,
+  topTarget: string | null,
+  topVotes: number,
+  isTie: boolean,
+  skipCount: number
+): void {
+  let voteSummary = '';
+  if (!topTarget || isTie || skipCount >= topVotes) {
+    voteSummary = 'انتهى التصويت دون إخراج أي لاعب (تعادل أو تخطي).';
+    recordVoteHistory(room, voteSummary);
+    pushSystemMessage(room, `🗳️ ${voteSummary}`);
+
+    if (room.round >= 4) {
+      finishGame(
+        room,
+        'imposter',
+        `فاز الإمبوستر! انتهت الجولات الأربع دون كشفه. الكلمة السرية كانت: ${room.secretWord}.`
+      );
+      return;
+    }
+
+    room.lastEventText = voteSummary;
+    enterImposterHintsPhase(room);
+    return;
+  }
+
+  const exiled = room.players.get(topTarget);
+  if (!exiled || !exiled.alive) {
+    voteSummary = 'انتهى التصويت دون تنفيذ أي إخراج.';
+    recordVoteHistory(room, voteSummary);
+    pushSystemMessage(room, `🗳️ ${voteSummary}`);
+    enterImposterHintsPhase(room);
+    return;
+  }
+
+  exiled.alive = false;
+
+  if (exiled.imposterRole === 'imposter') {
+    exiled.deathReason = 'تم كشفك! حاول الآن تخمين الكلمة السرية لسرقة الفوز.';
+    voteSummary = `تم كشف الإمبوستر! ${exiled.displayName} (#${exiled.seatNumber}) هو برا السالفة!`;
+    recordVoteHistory(room, voteSummary);
+    pushSystemMessage(room, `🎯 ${voteSummary}`);
+
+    const remainingImposters = [...room.players.values()].filter(
+      (p) => p.alive && p.imposterRole === 'imposter'
+    ).length;
+
+    if (remainingImposters === 0) {
+      // Last Chance: Caught imposter gets 22 seconds to guess the word
+      room.phase = 'imposter_guess';
+      room.caughtImposterUsername = exiled.username;
+      room.caughtImposterName = exiled.displayName;
+      room.imposterGuessedWord = null;
+      room.lastEventText = `تم كشف ${exiled.displayName}! أمامه الآن ${IMPOSTER_GUESS_SECONDS} ثانية لتخمين الكلمة السرية وسرقة الفوز!`;
+      pushSystemMessage(room, `🔥 الفرصة الأخيرة لـ ${exiled.displayName} لتخمين الكلمة السرية!`);
+
+      startPhaseTimer(room, IMPOSTER_GUESS_SECONDS, () => {
+        if (room.phase !== 'imposter_guess') return;
+        finishGame(
+          room,
+          'insiders',
+          `فاز اللاعبون (داخل السالفة)! انتهى وقت الإمبوستر ${exiled.displayName} ولم يخمن الكلمة السرية (${room.secretWord}).`
+        );
+      });
+      emitRoomState(room);
+      return;
+    }
+
+    // Another imposter still remains in 2-imposter mode
+    const winCheck = checkImposterWinCondition(room);
+    if (winCheck) {
+      finishGame(
+        room,
+        winCheck,
+        `فاز الإمبوستر! الكلمة السرية كانت: ${room.secretWord}.`
+      );
+      return;
+    }
+    room.lastEventText = `${voteSummary} لكن لا يزال هناك إمبوستر آخر بينكم!`;
+    enterImposterHintsPhase(room);
+    return;
+  }
+
+  // Exiled was an Insider (innocent!)
+  exiled.deathReason = `تم التصويت ضدك بالخطأ في الجولة ${room.round} وأنت داخل السالفة!`;
+  voteSummary = `للأسف! ${exiled.displayName} (#${exiled.seatNumber}) كان داخل السالفة وليس الإمبوستر!`;
+  recordVoteHistory(room, voteSummary);
+  pushSystemMessage(room, `❌ ${voteSummary}`);
+
+  const win = checkImposterWinCondition(room);
+  if (win) {
+    finishGame(
+      room,
+      win,
+      `فاز الإمبوستر! خدع الجميع ووصل للنهاية. الكلمة السرية كانت: ${room.secretWord}.`
+    );
+    return;
+  }
+
+  if (room.round >= 4) {
+    finishGame(
+      room,
+      'imposter',
+      `فاز الإمبوستر بعد صموده حتى الجولة الأخيرة! الكلمة السرية كانت: ${room.secretWord}.`
+    );
+    return;
+  }
+
+  room.lastEventText = voteSummary;
+  enterImposterHintsPhase(room);
+}
+
+// -------------------------
+// Player Removal & Host Transfer
+// -------------------------
 function removePlayerFromRoom(room: InternalRoom, username: string, reasonText?: string): void {
   const existing = room.players.get(username);
   if (!existing) return;
@@ -664,7 +1080,10 @@ function removePlayerFromRoom(room: InternalRoom, username: string, reasonText?:
     userActiveRoom.delete(username);
   }
 
-  // Notify remaining WebRTC peers
+  if (room.phase === 'lobby') {
+    renumberSeats(room);
+  }
+
   io.to(`room:${room.code}`).emit('webrtc:peer-left', { username });
 
   if (room.players.size === 0) {
@@ -673,7 +1092,6 @@ function removePlayerFromRoom(room: InternalRoom, username: string, reasonText?:
     return;
   }
 
-  // Transfer host if needed
   if (room.hostUsername === username) {
     const nextOnline = [...room.players.values()].find((p) => p.online) || [...room.players.values()][0];
     if (nextOnline) {
@@ -687,24 +1105,53 @@ function removePlayerFromRoom(room: InternalRoom, username: string, reasonText?:
     pushSystemMessage(room, reasonText);
   }
 
-  // Check if active game needs win evaluation
   if (room.phase !== 'lobby' && room.phase !== 'gameover') {
-    const win = checkWinCondition(room);
-    if (win) {
-      finishGame(
-        room,
-        win,
-        win === 'mafia' ? 'فازت المافيا بعد انسحاب لاعبي المدينة!' : 'انتصر المواطنون بعد خروج المافيا!'
-      );
-      return;
-    }
-    if (room.phase === 'night' && areAllNightActionsComplete(room)) {
-      resolveNightPhase(room);
-      return;
-    }
-    if (room.phase === 'voting' && areAllAliveVotesCast(room)) {
-      resolveVotingPhase(room);
-      return;
+    if (room.gameType === 'mafia') {
+      const win = checkMafiaWinCondition(room);
+      if (win) {
+        finishGame(
+          room,
+          win,
+          win === 'mafia' ? 'فازت المافيا بعد انسحاب لاعبي المدينة!' : 'انتصر المواطنون بعد خروج المافيا!'
+        );
+        return;
+      }
+      if (room.phase === 'night' && areAllNightActionsComplete(room)) {
+        resolveNightPhase(room);
+        return;
+      }
+      if (room.phase === 'voting' && areAllAliveVotesCast(room)) {
+        resolveVotingPhase(room);
+        return;
+      }
+    } else {
+      if (room.phase === 'imposter_guess' && room.caughtImposterUsername === username) {
+        finishGame(
+          room,
+          'insiders',
+          `فاز اللاعبون (داخل السالفة) بعد مغادرة الإمبوستر! الكلمة السرية كانت: ${room.secretWord}.`
+        );
+        return;
+      }
+      const win = checkImposterWinCondition(room);
+      if (win) {
+        finishGame(
+          room,
+          win,
+          win === 'imposter'
+            ? `فاز الإمبوستر بعد انسحاب اللاعبين! الكلمة السرية كانت: ${room.secretWord}.`
+            : `فاز اللاعبون (داخل السالفة) بعد خروج الإمبوستر! الكلمة السرية كانت: ${room.secretWord}.`
+        );
+        return;
+      }
+      if (room.phase === 'hints' && areAllImposterHintsSubmitted(room)) {
+        finishImposterHintsPhase(room);
+        return;
+      }
+      if (room.phase === 'voting' && areAllAliveVotesCast(room)) {
+        resolveVotingPhase(room);
+        return;
+      }
     }
   }
 
@@ -719,7 +1166,6 @@ async function bootstrap() {
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '1mb' }));
 
-  // Auth Middleware for protected API routes
   function requireAuth(req: express.Request, res: express.Response, next: express.NextFunction): void {
     const header = req.headers.authorization;
     const token = header && header.startsWith('Bearer ') ? header.slice(7).trim() : undefined;
@@ -732,12 +1178,10 @@ async function bootstrap() {
     next();
   }
 
-  // Health Check
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, roomsCount: rooms.size });
   });
 
-  // Register
   app.post('/api/auth/register', (req, res) => {
     const username = normalizeUsername(req.body?.username);
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
@@ -782,7 +1226,6 @@ async function bootstrap() {
     res.status(201).json({ token, user: toPublicUser(newUser, true) });
   });
 
-  // Login
   app.post('/api/auth/login', (req, res) => {
     const username = normalizeUsername(req.body?.username);
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
@@ -797,7 +1240,6 @@ async function bootstrap() {
     res.json({ token, user: toPublicUser(user, true) });
   });
 
-  // Get Current User + Active Room Code
   app.get('/api/auth/me', requireAuth, (req, res) => {
     const username = (req as express.Request & { authUsername: string }).authUsername;
     const user = store.users[username];
@@ -811,7 +1253,6 @@ async function bootstrap() {
     });
   });
 
-  // Update Display Name
   app.post('/api/profile/display-name', requireAuth, (req, res) => {
     const username = (req as express.Request & { authUsername: string }).authUsername;
     const user = store.users[username];
@@ -840,7 +1281,6 @@ async function bootstrap() {
     res.json({ user: toPublicUser(user, isUserOnline(username)) });
   });
 
-  // Update Avatar
   app.post('/api/profile/avatar', requireAuth, (req, res) => {
     const username = (req as express.Request & { authUsername: string }).authUsername;
     const user = store.users[username];
@@ -869,7 +1309,6 @@ async function bootstrap() {
     res.json({ user: toPublicUser(user, isUserOnline(username)) });
   });
 
-  // Update Username (30-day cooldown)
   app.post('/api/profile/username', requireAuth, (req, res) => {
     const oldUsername = (req as express.Request & { authUsername: string }).authUsername;
     const user = store.users[oldUsername];
@@ -905,18 +1344,15 @@ async function bootstrap() {
       return;
     }
 
-    // Migrate user key
     delete store.users[oldUsername];
     user.username = newUsername;
     user.lastUsernameChange = now;
     store.users[newUsername] = user;
 
-    // Update friends references across users
     for (const u of Object.values(store.users)) {
       u.friends = u.friends.map((f) => (f === oldUsername ? newUsername : f));
     }
 
-    // Update DM keys & message senders
     const updatedDms: Record<string, DirectMessage[]> = {};
     for (const [dmKey, list] of Object.entries(store.dms)) {
       const [a, b] = dmKey.split('::');
@@ -936,7 +1372,6 @@ async function bootstrap() {
     }
     store.dms = updatedDms;
 
-    // Migrate socket mapping
     const sockets = userSockets.get(oldUsername);
     if (sockets) {
       userSockets.delete(oldUsername);
@@ -954,7 +1389,6 @@ async function bootstrap() {
     res.json({ token, user: toPublicUser(user, isUserOnline(newUsername)) });
   });
 
-  // Search Users
   app.get('/api/users/search', requireAuth, (req, res) => {
     const me = (req as express.Request & { authUsername: string }).authUsername;
     const selfUser = store.users[me];
@@ -982,7 +1416,6 @@ async function bootstrap() {
     res.json({ users: results });
   });
 
-  // Get Friends
   app.get('/api/friends', requireAuth, (req, res) => {
     const me = (req as express.Request & { authUsername: string }).authUsername;
     const selfUser = store.users[me];
@@ -1005,7 +1438,6 @@ async function bootstrap() {
     res.json({ friends });
   });
 
-  // Add Friend
   app.post('/api/friends/add', requireAuth, (req, res) => {
     const me = (req as express.Request & { authUsername: string }).authUsername;
     const target = normalizeUsername(req.body?.username);
@@ -1028,7 +1460,6 @@ async function bootstrap() {
     res.json({ user: toPublicUser(selfUser, true) });
   });
 
-  // Remove Friend
   app.post('/api/friends/remove', requireAuth, (req, res) => {
     const me = (req as express.Request & { authUsername: string }).authUsername;
     const target = normalizeUsername(req.body?.username);
@@ -1042,7 +1473,6 @@ async function bootstrap() {
     res.json({ user: toPublicUser(selfUser, true) });
   });
 
-  // Get DM Thread History
   app.get('/api/dm/:peer', requireAuth, (req, res) => {
     const me = (req as express.Request & { authUsername: string }).authUsername;
     const peer = normalizeUsername(req.params.peer);
@@ -1063,12 +1493,14 @@ async function bootstrap() {
     });
   });
 
-  // WebRTC ICE Servers (supports optional TURN env config)
   app.get('/api/ice-servers', requireAuth, (_req, res) => {
     const iceServers: Array<{ urls: string | string[]; username?: string; credential?: string }> = [
       { urls: 'stun:stun.l.google.com:19302' },
       { urls: 'stun:stun1.l.google.com:19302' },
       { urls: 'stun:stun2.l.google.com:19302' },
+      { urls: 'stun:stun3.l.google.com:19302' },
+      { urls: 'stun:stun4.l.google.com:19302' },
+      { urls: 'stun:stun.cloudflare.com:3478' },
     ];
     if (process.env.TURN_URL) {
       iceServers.push({
@@ -1102,7 +1534,7 @@ async function bootstrap() {
   function joinSocketToRoomChannels(socket: Socket, room: InternalRoom, username: string): void {
     socket.join(`room:${room.code}`);
     const player = room.players.get(username);
-    if (player?.role === 'mafia') {
+    if (room.gameType === 'mafia' && player?.role === 'mafia') {
       socket.join(`mafia:${room.code}`);
     } else {
       socket.leave(`mafia:${room.code}`);
@@ -1118,7 +1550,6 @@ async function bootstrap() {
     }
     userSockets.get(username)!.add(socket.id);
 
-    // Auto-restore active room on socket connect / reconnect
     const existingRoomCode = userActiveRoom.get(username);
     if (existingRoomCode && rooms.has(existingRoomCode)) {
       const room = rooms.get(existingRoomCode)!;
@@ -1135,140 +1566,200 @@ async function bootstrap() {
       }
     }
 
-    // Create Room
-    socket.on('room:create', (_payload, ack?: (res: { ok: boolean; code?: string; error?: string }) => void) => {
-      const currentUser = getUsername();
-      const userRecord = store.users[currentUser];
-      if (!userRecord) {
-        ack?.({ ok: false, error: 'الحساب غير موجود.' });
-        return;
-      }
-
-      const prevCode = userActiveRoom.get(currentUser);
-      if (prevCode && rooms.has(prevCode)) {
-        const prevRoom = rooms.get(prevCode)!;
-        socket.leave(`room:${prevCode}`);
-        socket.leave(`mafia:${prevCode}`);
-        removePlayerFromRoom(prevRoom, currentUser, `غادر ${userRecord.displayName} الغرفة.`);
-      }
-
-      let code = randomRoomCode();
-      while (rooms.has(code)) {
-        code = randomRoomCode();
-      }
-
-      const player: InternalPlayer = {
-        username: userRecord.username,
-        displayName: userRecord.displayName,
-        avatar: userRecord.avatar,
-        isHost: true,
-        online: true,
-        alive: true,
-        micActive: false,
-        role: null,
-        deathReason: null,
-        detectiveClues: [],
-        disconnectTimer: null,
-      };
-
-      const room: InternalRoom = {
-        code,
-        hostUsername: currentUser,
-        phase: 'lobby',
-        round: 0,
-        phaseEndsAt: null,
-        timerHandle: null,
-        lastEventText: 'بانتظار انضمام اللاعبين...',
-        winner: null,
-        players: new Map([[currentUser, player]]),
-        mafiaTargets: new Map(),
-        doctorTarget: null,
-        detectiveTarget: null,
-        dayVotes: new Map(),
-        daySkipReady: new Set(),
-        roomMessages: [],
-        mafiaMessages: [],
-        spectatorMessages: [],
-      };
-
-      pushSystemMessage(room, `أنشأ ${userRecord.displayName} الغرفة بنجاح.`);
-      rooms.set(code, room);
-      userActiveRoom.set(currentUser, code);
-      joinSocketToRoomChannels(socket, room, currentUser);
-      emitRoomState(room);
-      ack?.({ ok: true, code });
-    });
-
-    // Join Room
-    socket.on('room:join', (payload: { code?: string }, ack?: (res: { ok: boolean; code?: string; error?: string }) => void) => {
-      const currentUser = getUsername();
-      const userRecord = store.users[currentUser];
-      const code = typeof payload?.code === 'string' ? payload.code.trim().toUpperCase() : '';
-
-      if (!userRecord) {
-        ack?.({ ok: false, error: 'الحساب غير موجود.' });
-        return;
-      }
-      if (!code || !rooms.has(code)) {
-        ack?.({ ok: false, error: 'كود الغرفة غير صحيح أو الغرفة انتهت.' });
-        return;
-      }
-
-      const room = rooms.get(code)!;
-      const existingPlayer = room.players.get(currentUser);
-
-      // Rejoin same room cleanly
-      if (existingPlayer) {
-        if (existingPlayer.disconnectTimer) {
-          clearTimeout(existingPlayer.disconnectTimer);
-          existingPlayer.disconnectTimer = null;
+    // Create Room (mafia or imposter)
+    socket.on(
+      'room:create',
+      (
+        payload: { gameType?: GameType } | undefined,
+        ack?: (res: { ok: boolean; code?: string; error?: string }) => void
+      ) => {
+        const currentUser = getUsername();
+        const userRecord = store.users[currentUser];
+        if (!userRecord) {
+          ack?.({ ok: false, error: 'الحساب غير موجود.' });
+          return;
         }
-        existingPlayer.online = true;
+
+        const gameType: GameType = payload?.gameType === 'imposter' ? 'imposter' : 'mafia';
+
+        const prevCode = userActiveRoom.get(currentUser);
+        if (prevCode && rooms.has(prevCode)) {
+          const prevRoom = rooms.get(prevCode)!;
+          socket.leave(`room:${prevCode}`);
+          socket.leave(`mafia:${prevCode}`);
+          removePlayerFromRoom(prevRoom, currentUser, `غادر ${userRecord.displayName} الغرفة.`);
+        }
+
+        let code = randomRoomCode();
+        while (rooms.has(code)) {
+          code = randomRoomCode();
+        }
+
+        const player: InternalPlayer = {
+          username: userRecord.username,
+          displayName: userRecord.displayName,
+          avatar: userRecord.avatar,
+          seatNumber: 1,
+          isHost: true,
+          online: true,
+          alive: true,
+          micActive: false,
+          role: null,
+          imposterRole: null,
+          deathReason: null,
+          detectiveClues: [],
+          disconnectTimer: null,
+        };
+
+        const room: InternalRoom = {
+          code,
+          gameType,
+          hostUsername: currentUser,
+          phase: 'lobby',
+          round: 0,
+          phaseEndsAt: null,
+          timerHandle: null,
+          lastEventText: 'بانتظار انضمام اللاعبين...',
+          winner: null,
+          players: new Map([[currentUser, player]]),
+          mafiaTargets: new Map(),
+          doctorTarget: null,
+          detectiveTarget: null,
+          dawnClues: [],
+          usedClueKinds: new Set(),
+          spokeLastDay: new Set(),
+          dayVotes: new Map(),
+          daySkipReady: new Set(),
+          voteHistory: [],
+          accusations: [],
+          imposterCategory: 'random',
+          activeCategoryLabel: IMPOSTER_CATEGORY_LABELS.random,
+          imposterCountSetting: 1,
+          secretWord: null,
+          imposterHintsCurrent: new Map(),
+          imposterHintsAll: [],
+          imposterPrompt: '',
+          imposterGuessOptions: [],
+          imposterGuessedWord: null,
+          caughtImposterUsername: null,
+          caughtImposterName: null,
+          roomMessages: [],
+          mafiaMessages: [],
+          spectatorMessages: [],
+        };
+
+        pushSystemMessage(
+          room,
+          `أنشأ ${userRecord.displayName} غرفة ${gameType === 'imposter' ? 'إمبوستر زايد' : 'مافيا زايد'} بنجاح.`
+        );
+        rooms.set(code, room);
         userActiveRoom.set(currentUser, code);
         joinSocketToRoomChannels(socket, room, currentUser);
         emitRoomState(room);
+        ack?.({ ok: true, code });
+      }
+    );
+
+    // Join Room
+    socket.on(
+      'room:join',
+      (payload: { code?: string }, ack?: (res: { ok: boolean; code?: string; error?: string }) => void) => {
+        const currentUser = getUsername();
+        const userRecord = store.users[currentUser];
+        const code = typeof payload?.code === 'string' ? payload.code.trim().toUpperCase() : '';
+
+        if (!userRecord) {
+          ack?.({ ok: false, error: 'الحساب غير موجود.' });
+          return;
+        }
+        if (!code || !rooms.has(code)) {
+          ack?.({ ok: false, error: 'كود الغرفة غير صحيح أو الغرفة انتهت.' });
+          return;
+        }
+
+        const room = rooms.get(code)!;
+        const existingPlayer = room.players.get(currentUser);
+
+        if (existingPlayer) {
+          if (existingPlayer.disconnectTimer) {
+            clearTimeout(existingPlayer.disconnectTimer);
+            existingPlayer.disconnectTimer = null;
+          }
+          existingPlayer.online = true;
+          userActiveRoom.set(currentUser, code);
+          joinSocketToRoomChannels(socket, room, currentUser);
+          emitRoomState(room);
+          socket.to(`room:${room.code}`).emit('webrtc:peer-joined', { username: currentUser });
+          ack?.({ ok: true, code });
+          return;
+        }
+
+        if (room.phase !== 'lobby') {
+          ack?.({ ok: false, error: 'اللعبة قد بدأت بالفعل في هذه الغرفة.' });
+          return;
+        }
+
+        const maxPlayers = room.gameType === 'imposter' ? MAX_PLAYERS_IMPOSTER : MAX_PLAYERS_MAFIA;
+        if (room.players.size >= maxPlayers) {
+          ack?.({ ok: false, error: `الغرفة ممتلئة حالياً (الحد الأقصى ${maxPlayers} لاعب).` });
+          return;
+        }
+
+        const prevCode = userActiveRoom.get(currentUser);
+        if (prevCode && prevCode !== code && rooms.has(prevCode)) {
+          socket.leave(`room:${prevCode}`);
+          socket.leave(`mafia:${prevCode}`);
+          removePlayerFromRoom(rooms.get(prevCode)!, currentUser, `غادر ${userRecord.displayName} الغرفة.`);
+        }
+
+        room.players.set(currentUser, {
+          username: userRecord.username,
+          displayName: userRecord.displayName,
+          avatar: userRecord.avatar,
+          seatNumber: room.players.size + 1,
+          isHost: false,
+          online: true,
+          alive: true,
+          micActive: false,
+          role: null,
+          imposterRole: null,
+          deathReason: null,
+          detectiveClues: [],
+          disconnectTimer: null,
+        });
+        renumberSeats(room);
+
+        userActiveRoom.set(currentUser, code);
+        joinSocketToRoomChannels(socket, room, currentUser);
+        pushSystemMessage(room, `انضم ${userRecord.displayName} إلى الغرفة.`);
+        emitRoomState(room);
         socket.to(`room:${room.code}`).emit('webrtc:peer-joined', { username: currentUser });
         ack?.({ ok: true, code });
-        return;
       }
+    );
 
-      if (room.phase !== 'lobby') {
-        ack?.({ ok: false, error: 'اللعبة قد بدأت بالفعل في هذه الغرفة.' });
-        return;
+    // Update Lobby Settings (Host only - e.g., Imposter category / imposter count)
+    socket.on(
+      'room:update-settings',
+      (payload: { imposterCategory?: ImposterCategoryId; imposterCountSetting?: 1 | 2 }) => {
+        const currentUser = getUsername();
+        const code = userActiveRoom.get(currentUser);
+        if (!code || !rooms.has(code)) return;
+        const room = rooms.get(code)!;
+        if (room.hostUsername !== currentUser || room.phase !== 'lobby' || room.gameType !== 'imposter') {
+          return;
+        }
+
+        if (payload?.imposterCategory && payload.imposterCategory in IMPOSTER_CATEGORY_LABELS) {
+          room.imposterCategory = payload.imposterCategory;
+          room.activeCategoryLabel = IMPOSTER_CATEGORY_LABELS[payload.imposterCategory];
+        }
+        if (payload?.imposterCountSetting === 1 || payload?.imposterCountSetting === 2) {
+          room.imposterCountSetting = payload.imposterCountSetting;
+        }
+        emitRoomState(room);
       }
-      if (room.players.size >= 14) {
-        ack?.({ ok: false, error: 'الغرفة ممتلئة حالياً.' });
-        return;
-      }
-
-      const prevCode = userActiveRoom.get(currentUser);
-      if (prevCode && prevCode !== code && rooms.has(prevCode)) {
-        socket.leave(`room:${prevCode}`);
-        socket.leave(`mafia:${prevCode}`);
-        removePlayerFromRoom(rooms.get(prevCode)!, currentUser, `غادر ${userRecord.displayName} الغرفة.`);
-      }
-
-      room.players.set(currentUser, {
-        username: userRecord.username,
-        displayName: userRecord.displayName,
-        avatar: userRecord.avatar,
-        isHost: false,
-        online: true,
-        alive: true,
-        micActive: false,
-        role: null,
-        deathReason: null,
-        detectiveClues: [],
-        disconnectTimer: null,
-      });
-
-      userActiveRoom.set(currentUser, code);
-      joinSocketToRoomChannels(socket, room, currentUser);
-      pushSystemMessage(room, `انضم ${userRecord.displayName} إلى الغرفة.`);
-      emitRoomState(room);
-      socket.to(`room:${room.code}`).emit('webrtc:peer-joined', { username: currentUser });
-      ack?.({ ok: true, code });
-    });
+    );
 
     // Leave Room Explicitly
     socket.on('room:leave', (_payload, ack?: (res: { ok: boolean }) => void) => {
@@ -1325,44 +1816,95 @@ async function bootstrap() {
         ack?.({ ok: false, error: 'اللعبة قيد التشغيل بالفعل.' });
         return;
       }
-      if (room.players.size < MIN_PLAYERS_TO_START) {
-        ack?.({ ok: false, error: `يجب وجود ${MIN_PLAYERS_TO_START} لاعبين على الأقل لبدء اللعبة.` });
+
+      const minRequired = room.gameType === 'imposter' ? MIN_PLAYERS_IMPOSTER : MIN_PLAYERS_MAFIA;
+      if (room.players.size < minRequired) {
+        ack?.({ ok: false, error: `يجب وجود ${minRequired} لاعبين على الأقل لبدء اللعبة.` });
         return;
       }
 
-      const roleMap = assignRolesForPlayers([...room.players.keys()]);
+      renumberSeats(room);
       room.round = 0;
       room.winner = null;
-      room.mafiaTargets.clear();
-      room.doctorTarget = null;
-      room.detectiveTarget = null;
       room.dayVotes.clear();
       room.daySkipReady.clear();
-      room.mafiaMessages = [];
+      room.voteHistory = [];
+      room.accusations = [];
       room.spectatorMessages = [];
 
-      for (const player of room.players.values()) {
-        player.alive = true;
-        player.role = roleMap.get(player.username) || 'citizen';
-        player.deathReason = null;
-        player.detectiveClues = [];
+      if (room.gameType === 'mafia') {
+        const roleMap = assignRolesForPlayers([...room.players.keys()]);
+        room.mafiaTargets.clear();
+        room.doctorTarget = null;
+        room.detectiveTarget = null;
+        room.dawnClues = [];
+        room.usedClueKinds.clear();
+        room.spokeLastDay.clear();
+        room.mafiaMessages = [];
 
-        const sids = userSockets.get(player.username);
-        if (sids) {
-          for (const sid of sids) {
-            const sock = io.sockets.sockets.get(sid);
-            if (sock) {
-              joinSocketToRoomChannels(sock, room, player.username);
+        for (const player of room.players.values()) {
+          player.alive = true;
+          player.role = roleMap.get(player.username) || 'citizen';
+          player.imposterRole = null;
+          player.deathReason = null;
+          player.detectiveClues = [];
+
+          const sids = userSockets.get(player.username);
+          if (sids) {
+            for (const sid of sids) {
+              const sock = io.sockets.sockets.get(sid);
+              if (sock) joinSocketToRoomChannels(sock, room, player.username);
             }
           }
         }
+
+        room.phase = 'reveal';
+        room.lastEventText = 'تم توزيع الأدوار السرية! اكشف بطاقتك الآن.';
+        pushSystemMessage(room, '🎭 بدأت جولة المافيا! تفقد دورك السري قبل حلول الليل.');
+
+        startPhaseTimer(room, REVEAL_SECONDS, () => enterNightPhase(room));
+        emitRoomState(room);
+        ack?.({ ok: true });
+        return;
+      }
+
+      // Imposter Zayed start
+      const categoryDef =
+        room.imposterCategory === 'random'
+          ? IMPOSTER_CATEGORIES[crypto.randomInt(0, IMPOSTER_CATEGORIES.length)]
+          : IMPOSTER_CATEGORIES.find((c) => c.id === room.imposterCategory) || IMPOSTER_CATEGORIES[0];
+
+      const shuffledWords = shuffleArray(categoryDef.words);
+      const secretWord = shuffledWords[0];
+      const guessOptions = shuffleArray(shuffledWords.slice(0, 6));
+
+      const actualImposterCount = room.imposterCountSetting === 2 && room.players.size >= 7 ? 2 : 1;
+      const shuffledUsernames = shuffleArray([...room.players.keys()]);
+      const imposterSet = new Set(shuffledUsernames.slice(0, actualImposterCount));
+
+      room.activeCategoryLabel = categoryDef.label;
+      room.secretWord = secretWord;
+      room.imposterGuessOptions = guessOptions;
+      room.imposterGuessedWord = null;
+      room.caughtImposterUsername = null;
+      room.caughtImposterName = null;
+      room.imposterHintsCurrent.clear();
+      room.imposterHintsAll = [];
+      room.imposterPrompt = '';
+
+      for (const player of room.players.values()) {
+        player.alive = true;
+        player.role = null;
+        player.imposterRole = imposterSet.has(player.username) ? 'imposter' : 'insider';
+        player.deathReason = null;
+        player.detectiveClues = [];
       }
 
       room.phase = 'reveal';
-      room.lastEventText = 'تم توزيع الأدوار السرية! اكشف بطاقتك الآن.';
-      pushSystemMessage(room, '🎭 بدأت الجولة! تفقد دورك السري قبل حلول الليل.');
+      room.lastEventText = `الفئة: ${categoryDef.label} — تم توزيع البطاقات السرية! اكشف بطاقتك الآن.`;
+      pushSystemMessage(room, `🕵️ بدأت لعبة إمبوستر زايد (الفئة: ${categoryDef.label})! افحص بطاقتك سراً.`);
 
-      startPhaseTimer(room, REVEAL_SECONDS, () => enterNightPhase(room));
+      startPhaseTimer(room, REVEAL_SECONDS, () => enterImposterHintsPhase(room));
       emitRoomState(room);
       ack?.({ ok: true });
     });
@@ -1384,14 +1926,29 @@ async function bootstrap() {
       room.mafiaTargets.clear();
       room.doctorTarget = null;
       room.detectiveTarget = null;
+      room.dawnClues = [];
+      room.usedClueKinds.clear();
+      room.spokeLastDay.clear();
       room.dayVotes.clear();
       room.daySkipReady.clear();
+      room.voteHistory = [];
+      room.accusations = [];
       room.mafiaMessages = [];
       room.spectatorMessages = [];
+      room.secretWord = null;
+      room.imposterHintsCurrent.clear();
+      room.imposterHintsAll = [];
+      room.imposterPrompt = '';
+      room.imposterGuessOptions = [];
+      room.imposterGuessedWord = null;
+      room.caughtImposterUsername = null;
+      room.caughtImposterName = null;
+      room.activeCategoryLabel = IMPOSTER_CATEGORY_LABELS[room.imposterCategory];
 
       for (const player of room.players.values()) {
         player.alive = true;
         player.role = null;
+        player.imposterRole = null;
         player.deathReason = null;
         player.detectiveClues = [];
         const sids = userSockets.get(player.username);
@@ -1402,11 +1959,12 @@ async function bootstrap() {
         }
       }
 
+      renumberSeats(room);
       pushSystemMessage(room, '🔄 تم تجهيز اللوبي لجولة جديدة!');
       emitRoomState(room);
     });
 
-    // Night Action
+    // Mafia Night Action
     socket.on(
       'game:night-action',
       (payload: { targetUsername?: string }, ack?: (res: { ok: boolean; error?: string; clue?: DetectiveClue }) => void) => {
@@ -1417,7 +1975,7 @@ async function bootstrap() {
           return;
         }
         const room = rooms.get(code)!;
-        if (room.phase !== 'night') {
+        if (room.gameType !== 'mafia' || room.phase !== 'night') {
           ack?.({ ok: false, error: 'المهارات الليلية متاحة أثناء الليل فقط.' });
           return;
         }
@@ -1477,6 +2035,165 @@ async function bootstrap() {
       }
     );
 
+    // Imposter Submit Hint
+    socket.on(
+      'imposter:submit-hint',
+      (payload: { text?: string; viaVoice?: boolean }, ack?: (res: { ok: boolean; error?: string }) => void) => {
+        const currentUser = getUsername();
+        const code = userActiveRoom.get(currentUser);
+        if (!code || !rooms.has(code)) {
+          ack?.({ ok: false, error: 'الغرفة غير موجودة.' });
+          return;
+        }
+        const room = rooms.get(code)!;
+        if (room.gameType !== 'imposter' || room.phase !== 'hints') {
+          ack?.({ ok: false, error: 'مرحلة التلميحات غير فعّالة الآن.' });
+          return;
+        }
+        const actor = room.players.get(currentUser);
+        if (!actor || !actor.alive) {
+          ack?.({ ok: false, error: 'اللاعبون الأحياء فقط يمكنهم تقديم التلميح.' });
+          return;
+        }
+
+        const viaVoice = Boolean(payload?.viaVoice);
+        const cleanText = viaVoice
+          ? 'تلميح صوتي عبر المايك 🎙️'
+          : typeof payload?.text === 'string'
+          ? payload.text.trim().replace(/\s+/g, ' ').slice(0, 60)
+          : '';
+
+        if (!cleanText) {
+          ack?.({ ok: false, error: 'اكتب تلميحاً قصيراً أو اختر التلميح الصوتي.' });
+          return;
+        }
+
+        const entry: ImposterHintEntry = {
+          username: actor.username,
+          displayName: actor.displayName,
+          text: cleanText,
+          viaVoice,
+          round: room.round,
+        };
+
+        const existingIdx = room.imposterHintsAll.findIndex(
+          (h) => h.username === actor.username && h.round === room.round
+        );
+        if (existingIdx >= 0) {
+          room.imposterHintsAll[existingIdx] = entry;
+        } else {
+          room.imposterHintsAll.push(entry);
+        }
+        room.imposterHintsCurrent.set(actor.username, entry);
+
+        emitRoomState(room);
+        ack?.({ ok: true });
+
+        if (areAllImposterHintsSubmitted(room)) {
+          finishImposterHintsPhase(room);
+        }
+      }
+    );
+
+    // Caught Imposter Guesses the Secret Word
+    socket.on(
+      'imposter:guess-word',
+      (payload: { word?: string }, ack?: (res: { ok: boolean; error?: string }) => void) => {
+        const currentUser = getUsername();
+        const code = userActiveRoom.get(currentUser);
+        if (!code || !rooms.has(code)) {
+          ack?.({ ok: false, error: 'الغرفة غير موجودة.' });
+          return;
+        }
+        const room = rooms.get(code)!;
+        if (room.gameType !== 'imposter' || room.phase !== 'imposter_guess') {
+          ack?.({ ok: false, error: 'التخمين غير متاح الآن.' });
+          return;
+        }
+        if (room.caughtImposterUsername !== currentUser) {
+          ack?.({ ok: false, error: 'فقط الإمبوستر المكشوف يمكنه التخمين.' });
+          return;
+        }
+
+        const guessed = typeof payload?.word === 'string' ? payload.word.trim() : '';
+        if (!guessed || !room.imposterGuessOptions.includes(guessed)) {
+          ack?.({ ok: false, error: 'اختر كلمة من القائمة.' });
+          return;
+        }
+
+        room.imposterGuessedWord = guessed;
+        ack?.({ ok: true });
+
+        if (guessed === room.secretWord) {
+          finishGame(
+            room,
+            'imposter',
+            `سرق الإمبوستر (${room.caughtImposterName}) الفوز! خمّن الكلمة السرية (${room.secretWord}) بنجاح!`
+          );
+        } else {
+          finishGame(
+            room,
+            'insiders',
+            `فاز اللاعبون (داخل السالفة)! اختار ${room.caughtImposterName} كلمة "${guessed}" بينما الكلمة السرية كانت "${room.secretWord}".`
+          );
+        }
+      }
+    );
+
+    // Day Accusation / Suspicion Tag (Mafia + Imposter)
+    socket.on(
+      'game:accuse',
+      (
+        payload: { targetUsername?: string; reason?: string },
+        ack?: (res: { ok: boolean; error?: string }) => void
+      ) => {
+        const currentUser = getUsername();
+        const code = userActiveRoom.get(currentUser);
+        if (!code || !rooms.has(code)) {
+          ack?.({ ok: false, error: 'الغرفة غير موجودة.' });
+          return;
+        }
+        const room = rooms.get(code)!;
+        if (room.phase !== 'day') {
+          ack?.({ ok: false, error: 'توجيه الشك متاح أثناء وقت النقاش فقط.' });
+          return;
+        }
+        const accuser = room.players.get(currentUser);
+        if (!accuser || !accuser.alive) {
+          ack?.({ ok: false, error: 'اللاعبون الأحياء فقط يمكنهم توجيه الشك.' });
+          return;
+        }
+
+        const targetUsername = normalizeUsername(payload?.targetUsername);
+        const target = room.players.get(targetUsername);
+        if (!target || !target.alive || targetUsername === currentUser) {
+          ack?.({ ok: false, error: 'اختر لاعباً آخر حياً.' });
+          return;
+        }
+
+        const reason =
+          typeof payload?.reason === 'string' && payload.reason.trim()
+            ? payload.reason.trim().slice(0, 70)
+            : 'تصرف مريب أثناء النقاش';
+
+        // Replace previous suspicion by same accuser in current day
+        room.accusations = room.accusations.filter((a) => a.accuserUsername !== currentUser);
+        room.accusations.push({
+          id: makeMessageId(),
+          accuserUsername: accuser.username,
+          accuserName: accuser.displayName,
+          targetUsername: target.username,
+          targetName: target.displayName,
+          reason,
+          timestamp: Date.now(),
+        });
+
+        pushSystemMessage(room, `🎯 يشك ${accuser.displayName} في ${target.displayName}: "${reason}"`);
+        emitRoomState(room);
+        ack?.({ ok: true });
+      }
+    );
+
     // Day Skip Discussion to Voting
     socket.on('game:skip-day', () => {
       const currentUser = getUsername();
@@ -1495,43 +2212,46 @@ async function bootstrap() {
     });
 
     // Day Vote
-    socket.on('game:vote', (payload: { targetUsername?: string }, ack?: (res: { ok: boolean; error?: string }) => void) => {
-      const currentUser = getUsername();
-      const code = userActiveRoom.get(currentUser);
-      if (!code || !rooms.has(code)) {
-        ack?.({ ok: false, error: 'الغرفة غير موجودة.' });
-        return;
-      }
-      const room = rooms.get(code)!;
-      if (room.phase !== 'voting') {
-        ack?.({ ok: false, error: 'التصويت غير متاح الآن.' });
-        return;
-      }
-      const voter = room.players.get(currentUser);
-      if (!voter || !voter.alive) {
-        ack?.({ ok: false, error: 'اللاعبون الأحياء فقط يصوتون.' });
-        return;
-      }
-
-      const rawTarget = typeof payload?.targetUsername === 'string' ? payload.targetUsername.trim().toLowerCase() : '';
-      if (rawTarget === 'skip') {
-        room.dayVotes.set(currentUser, 'skip');
-      } else {
-        const target = room.players.get(rawTarget);
-        if (!target || !target.alive) {
-          ack?.({ ok: false, error: 'اختر لاعباً حياً للتصويت ضده.' });
+    socket.on(
+      'game:vote',
+      (payload: { targetUsername?: string }, ack?: (res: { ok: boolean; error?: string }) => void) => {
+        const currentUser = getUsername();
+        const code = userActiveRoom.get(currentUser);
+        if (!code || !rooms.has(code)) {
+          ack?.({ ok: false, error: 'الغرفة غير موجودة.' });
           return;
         }
-        room.dayVotes.set(currentUser, rawTarget);
-      }
+        const room = rooms.get(code)!;
+        if (room.phase !== 'voting') {
+          ack?.({ ok: false, error: 'التصويت غير متاح الآن.' });
+          return;
+        }
+        const voter = room.players.get(currentUser);
+        if (!voter || !voter.alive) {
+          ack?.({ ok: false, error: 'اللاعبون الأحياء فقط يصوتون.' });
+          return;
+        }
 
-      emitRoomState(room);
-      ack?.({ ok: true });
+        const rawTarget = typeof payload?.targetUsername === 'string' ? payload.targetUsername.trim().toLowerCase() : '';
+        if (rawTarget === 'skip') {
+          room.dayVotes.set(currentUser, 'skip');
+        } else {
+          const target = room.players.get(rawTarget);
+          if (!target || !target.alive) {
+            ack?.({ ok: false, error: 'اختر لاعباً حياً للتصويت ضده.' });
+            return;
+          }
+          room.dayVotes.set(currentUser, rawTarget);
+        }
 
-      if (areAllAliveVotesCast(room)) {
-        resolveVotingPhase(room);
+        emitRoomState(room);
+        ack?.({ ok: true });
+
+        if (areAllAliveVotesCast(room)) {
+          resolveVotingPhase(room);
+        }
       }
-    });
+    );
 
     // Room Chat Message
     socket.on('chat:room', (payload: { text?: string }) => {
@@ -1545,7 +2265,6 @@ async function bootstrap() {
       const text = typeof payload?.text === 'string' ? payload.text.trim().slice(0, 300) : '';
       if (!text) return;
 
-      // Dead players speak in spectator-only channel during active gameplay
       const isActivePlay = room.phase !== 'lobby' && room.phase !== 'gameover';
       if (isActivePlay && !sender.alive) {
         room.spectatorMessages.push({
@@ -1564,10 +2283,13 @@ async function bootstrap() {
         return;
       }
 
-      // Prevent living chat leakage during night
-      if (room.phase === 'night') {
+      if (room.gameType === 'mafia' && room.phase === 'night') {
         socket.emit('chat:error', { error: 'الدردشة العامة مغلقة أثناء الليل!' });
         return;
+      }
+
+      if (room.phase === 'day') {
+        room.spokeLastDay.add(sender.username);
       }
 
       room.roomMessages.push({
@@ -1591,9 +2313,9 @@ async function bootstrap() {
       const code = userActiveRoom.get(currentUser);
       if (!code || !rooms.has(code)) return;
       const room = rooms.get(code)!;
+      if (room.gameType !== 'mafia' || room.phase === 'lobby') return;
       const sender = room.players.get(currentUser);
       if (!sender || sender.role !== 'mafia') return;
-      if (room.phase === 'lobby') return;
 
       const text = typeof payload?.text === 'string' ? payload.text.trim().slice(0, 300) : '';
       if (!text) return;
@@ -1616,7 +2338,10 @@ async function bootstrap() {
     // Private DM
     socket.on(
       'dm:send',
-      (payload: { to?: string; text?: string }, ack?: (res: { ok: boolean; error?: string; message?: DirectMessage }) => void) => {
+      (
+        payload: { to?: string; text?: string },
+        ack?: (res: { ok: boolean; error?: string; message?: DirectMessage }) => void
+      ) => {
         const from = getUsername();
         const to = normalizeUsername(payload?.to);
         const text = typeof payload?.text === 'string' ? payload.text.trim().slice(0, 500) : '';
@@ -1677,31 +2402,31 @@ async function bootstrap() {
       const p = room.players.get(currentUser);
       if (!p) return;
       p.micActive = Boolean(payload?.active);
+      if (p.micActive && room.phase === 'day') {
+        room.spokeLastDay.add(p.username);
+      }
       emitRoomState(room);
     });
 
-    // WebRTC Mesh Signaling (scoped strictly to shared room)
-    socket.on(
-      'webrtc:signal',
-      (payload: { targetUsername?: string; type?: string; data?: unknown }) => {
-        const fromUsername = getUsername();
-        const targetUsername = normalizeUsername(payload?.targetUsername);
-        const code = userActiveRoom.get(fromUsername);
-        if (!code || !rooms.has(code)) return;
-        const room = rooms.get(code)!;
-        if (!room.players.has(fromUsername) || !room.players.has(targetUsername)) return;
+    // WebRTC Mesh Signaling
+    socket.on('webrtc:signal', (payload: { targetUsername?: string; type?: string; data?: unknown }) => {
+      const fromUsername = getUsername();
+      const targetUsername = normalizeUsername(payload?.targetUsername);
+      const code = userActiveRoom.get(fromUsername);
+      if (!code || !rooms.has(code)) return;
+      const room = rooms.get(code)!;
+      if (!room.players.has(fromUsername) || !room.players.has(targetUsername)) return;
 
-        const targetSockets = userSockets.get(targetUsername);
-        if (!targetSockets) return;
-        for (const sid of targetSockets) {
-          io.to(sid).emit('webrtc:signal', {
-            fromUsername,
-            type: payload.type,
-            data: payload.data,
-          });
-        }
+      const targetSockets = userSockets.get(targetUsername);
+      if (!targetSockets) return;
+      for (const sid of targetSockets) {
+        io.to(sid).emit('webrtc:signal', {
+          fromUsername,
+          type: payload.type,
+          data: payload.data,
+        });
       }
-    );
+    });
 
     // Disconnect with Reconnect Grace Window
     socket.on('disconnect', () => {
@@ -1740,10 +2465,9 @@ async function bootstrap() {
     });
   });
 
-  // Mount Vite Dev Middleware or Static Production Build
   if (NODE_ENV !== 'production') {
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: { middlewareMode: true, hmr: false },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -1756,7 +2480,7 @@ async function bootstrap() {
   }
 
   httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`Mafia server running on http://0.0.0.0:${PORT}`);
+    console.log(`Server running on http://0.0.0.0:${PORT}`);
   });
 }
 

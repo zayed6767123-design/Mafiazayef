@@ -8,11 +8,13 @@ import {
   Mic,
   MicOff,
   Play,
+  RefreshCw,
   Send,
   UserMinus,
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { IMPOSTER_CATEGORY_LABELS, type ImposterCategoryId } from '../data/imposterWords.ts';
 import type { RoomStatePayload } from '../types.ts';
 import { getInitialsAvatar } from '../utils/sound.ts';
 
@@ -20,10 +22,19 @@ interface LobbyViewProps {
   room: RoomStatePayload;
   myUsername: string;
   micActive: boolean;
+  micLevel: number;
+  needsAudioUnlock: boolean;
+  connectedPeersCount: number;
   mutedPeers: Set<string>;
   onToggleMic: () => void;
+  onUnlockAudio: () => void;
+  onReconnectVoice: () => void;
   onTogglePeerMute: (username: string) => void;
   onKickPlayer: (username: string) => void;
+  onUpdateImposterSettings: (settings: {
+    imposterCategory?: ImposterCategoryId;
+    imposterCountSetting?: 1 | 2;
+  }) => void;
   onStartGame: () => void;
   onLeaveRoom: () => void;
   onSendChat: (text: string) => void;
@@ -34,10 +45,16 @@ export function LobbyView({
   room,
   myUsername,
   micActive,
+  micLevel,
+  needsAudioUnlock,
+  connectedPeersCount,
   mutedPeers,
   onToggleMic,
+  onUnlockAudio,
+  onReconnectVoice,
   onTogglePeerMute,
   onKickPlayer,
+  onUpdateImposterSettings,
   onStartGame,
   onLeaveRoom,
   onSendChat,
@@ -48,7 +65,10 @@ export function LobbyView({
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
   const isHost = room.hostUsername === myUsername;
-  const canStart = room.players.length >= 4;
+  const isImposter = room.gameType === 'imposter';
+  const minPlayers = isImposter ? 3 : 4;
+  const maxPlayers = isImposter ? 12 : 14;
+  const canStart = room.players.length >= minPlayers;
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -74,13 +94,14 @@ export function LobbyView({
 
   return (
     <div className="mx-auto grid w-full max-w-6xl gap-5 px-4 py-6 lg:grid-cols-12">
-      {/* Left/Main Column: Room Header + Players Roster */}
+      {/* Main Column: Room Header + Voice + Settings + Players */}
       <div className="space-y-4 lg:col-span-7">
-        {/* Room Code & Controls Card */}
         <div className="rounded-2xl border border-[#FFC928]/35 bg-[#141418]/95 p-5 shadow-xl">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <div className="text-xs font-bold text-zinc-400">كود الغرفة</div>
+              <div className="text-xs font-extrabold text-zinc-400">
+                {isImposter ? 'غرفة إمبوستر زايد' : 'غرفة مافيا زايد'} · كود الغرفة
+              </div>
               <div className="mt-1 flex items-center gap-3">
                 <span className="font-latin text-3xl font-black tracking-[0.2em] text-[#FFC928]">
                   {room.code}
@@ -112,6 +133,16 @@ export function LobbyView({
 
               <button
                 type="button"
+                onClick={onReconnectVoice}
+                title="تحديث اتصال الصوت"
+                aria-label="تحديث اتصال الصوت"
+                className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-white/15 bg-zinc-800 text-[#FFC928] transition hover:bg-zinc-700"
+              >
+                <RefreshCw className="h-4 w-4" />
+              </button>
+
+              <button
+                type="button"
                 onClick={onLeaveRoom}
                 className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-950/50 px-3.5 text-sm font-bold text-rose-200 transition hover:bg-rose-900/70"
               >
@@ -121,18 +152,122 @@ export function LobbyView({
             </div>
           </div>
 
+          {/* Voice Level / Audio Unlock Banner */}
+          {(micActive || needsAudioUnlock) && (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/50 px-3.5 py-2.5 text-xs">
+              {micActive && (
+                <div className="flex items-center gap-2.5">
+                  <span className="font-bold text-emerald-400">التقاط المايك:</span>
+                  <div className="h-2 w-24 overflow-hidden rounded-full bg-zinc-800">
+                    <div
+                      className="h-full bg-emerald-400 transition-transform duration-100 origin-right"
+                      style={{ transform: `scaleX(${Math.max(0.08, micLevel / 100)})` }}
+                    />
+                  </div>
+                  <span className="text-zinc-400 tabular-nums">متصل بالصوت: {connectedPeersCount}</span>
+                </div>
+              )}
+
+              {needsAudioUnlock && (
+                <button
+                  type="button"
+                  onClick={onUnlockAudio}
+                  className="flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#FFC928] px-3 text-xs font-black text-black"
+                >
+                  <Volume2 className="h-4 w-4" />
+                  تفعيل سماع أصوات اللاعبين
+                </button>
+              )}
+            </div>
+          )}
+
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/40 px-4 py-2.5 text-xs sm:text-sm">
-            <span className="font-bold text-zinc-300">
+            <span className="font-bold text-zinc-300 tabular-nums">
               اللاعبون المتواجدون:{' '}
-              <span className="font-black text-[#FFC928]">{room.players.length}</span> / 14
+              <span className="font-black text-[#FFC928]">{room.players.length}</span> / {maxPlayers}
             </span>
             <span className={canStart ? 'font-bold text-emerald-400' : 'font-bold text-amber-300'}>
               {canStart
                 ? 'الغرفة جاهزة للبدء!'
-                : `مطلوب ${4 - room.players.length} لاعبين إضافيين للبدء (الحد الأدنى 4)`}
+                : `مطلوب ${minPlayers - room.players.length} إضافيين للبدء (الحد الأدنى ${minPlayers})`}
             </span>
           </div>
         </div>
+
+        {/* Imposter Host Options */}
+        {isImposter && (
+          <div className="rounded-2xl border border-rose-500/35 bg-[#141418]/95 p-4 shadow-xl">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-sm font-black text-[#FFC928]">إعدادات لعبة إمبوستر زايد</h2>
+              <span className="text-xs font-bold text-zinc-400">
+                {isHost ? 'يمكنك التعديل' : 'يختارها المضيف'}
+              </span>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1.5 block text-xs font-bold text-zinc-400">فئة الكلمات</label>
+                {isHost ? (
+                  <select
+                    value={room.imposterCategory}
+                    onChange={(e) =>
+                      onUpdateImposterSettings({ imposterCategory: e.target.value as ImposterCategoryId })
+                    }
+                    className="min-h-[44px] w-full rounded-xl border border-white/15 bg-black/70 px-3 text-sm font-bold text-white focus:border-[#FFC928] focus:outline-none"
+                  >
+                    {Object.entries(IMPOSTER_CATEGORY_LABELS).map(([id, label]) => (
+                      <option key={id} value={id}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <div className="flex min-h-[44px] items-center rounded-xl border border-white/10 bg-black/50 px-3 text-sm font-bold text-white">
+                    {room.activeCategoryLabel}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-bold text-zinc-400">
+                  عدد الإمبوستر (2 إمبوستر من 7+ لاعبين)
+                </label>
+                {isHost ? (
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onUpdateImposterSettings({ imposterCountSetting: 1 })}
+                      className={`min-h-[44px] rounded-xl text-xs font-black transition ${
+                        room.imposterCountSetting === 1
+                          ? 'bg-[#FFC928] text-black'
+                          : 'border border-white/15 bg-black/60 text-zinc-300'
+                      }`}
+                    >
+                      1 إمبوستر
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onUpdateImposterSettings({ imposterCountSetting: 2 })}
+                      className={`min-h-[44px] rounded-xl text-xs font-black transition ${
+                        room.imposterCountSetting === 2
+                          ? 'bg-[#90002F] text-white border border-rose-400'
+                          : 'border border-white/15 bg-black/60 text-zinc-300'
+                      }`}
+                    >
+                      2 إمبوستر
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex min-h-[44px] items-center rounded-xl border border-white/10 bg-black/50 px-3 text-sm font-bold text-white">
+                    {room.imposterCountSetting === 2 && room.players.length >= 7
+                      ? '2 إمبوستر'
+                      : '1 إمبوستر'}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Players List */}
         <div className="rounded-2xl border border-white/10 bg-[#141418]/95 p-5 shadow-xl">
@@ -164,15 +299,15 @@ export function LobbyView({
 
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
+                        <span className="font-latin text-xs font-black text-zinc-400">
+                          #{player.seatNumber}
+                        </span>
                         <span className="truncate text-sm font-extrabold text-white sm:text-base">
                           {player.displayName}
                           {isSelf ? ' (أنت)' : ''}
                         </span>
                         {player.isHost && (
-                          <span
-                            title="مضيف الغرفة"
-                            className="inline-flex items-center gap-1 rounded-md bg-[#FFC928]/20 px-1.5 py-0.5 text-[11px] font-bold text-[#FFC928]"
-                          >
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#FFC928]">
                             <Crown className="h-3.5 w-3.5" />
                             مضيف
                           </span>
@@ -188,7 +323,6 @@ export function LobbyView({
                     </div>
                   </div>
 
-                  {/* Voice & Host Controls */}
                   <div className="flex shrink-0 items-center gap-1.5">
                     <span
                       title={player.micActive ? 'المايك مفتوح' : 'المايك مكتوم'}
@@ -242,7 +376,7 @@ export function LobbyView({
               className="mt-5 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-[#FFC928] px-5 text-base font-black text-black shadow-lg transition hover:bg-[#ffd54f] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45"
             >
               <Play className="h-5 w-5 fill-current" />
-              ابدأ اللعبة الآن
+              {isImposter ? 'ابدأ جولة إمبوستر الآن' : 'ابدأ لعبة المافيا الآن'}
             </button>
           ) : (
             <div className="mt-5 rounded-xl border border-[#FFC928]/25 bg-black/40 p-3.5 text-center text-sm font-bold text-[#FFC928]">
@@ -252,14 +386,14 @@ export function LobbyView({
         </div>
       </div>
 
-      {/* Right Column: Live Lobby Chat */}
-      <div className="flex h-[440px] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#141418]/95 shadow-xl lg:col-span-5 lg:h-[560px]">
+      {/* Live Lobby Chat */}
+      <div className="flex h-[440px] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#141418]/95 shadow-xl lg:col-span-5 lg:h-[580px]">
         <div className="flex items-center justify-between border-b border-white/10 bg-black/50 px-4 py-3">
           <div className="flex items-center gap-2 text-sm font-extrabold text-[#FFC928]">
             <MessageSquare className="h-4 w-4" />
             <span>شات الغرفة المباشر</span>
           </div>
-          <span className="text-xs text-zinc-400">{room.roomMessages.length} رسالة</span>
+          <span className="text-xs text-zinc-400 tabular-nums">{room.roomMessages.length} رسالة</span>
         </div>
 
         <div className="flex-1 space-y-2.5 overflow-y-auto p-4">
@@ -276,15 +410,12 @@ export function LobbyView({
             }
             const mine = msg.senderUsername === myUsername;
             return (
-              <div
-                key={msg.id}
-                className={`flex flex-col ${mine ? 'items-end' : 'items-start'}`}
-              >
+              <div key={msg.id} className={`flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
                 <div
-                  className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-sm ${
+                  className={`max-w-[85%] rounded-2xl border px-3.5 py-2 text-sm ${
                     mine
-                      ? 'border-r-2 border-[#FFC928] bg-[#90002F] text-white'
-                      : 'border-l-2 border-[#FFC928] bg-[#22222b] text-zinc-100'
+                      ? 'border-[#FFC928]/40 bg-[#90002F] text-white'
+                      : 'border-white/10 bg-[#22222b] text-zinc-100'
                   }`}
                 >
                   <div className="mb-0.5 text-[11px] font-bold text-[#FFC928]/90">

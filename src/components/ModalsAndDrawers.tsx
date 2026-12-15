@@ -16,6 +16,7 @@ import {
 import QRCode from 'qrcode';
 import {
   APP_LOGO_SRC,
+  IMPOSTER_ROLE_META,
   ROLE_META,
   type ChatMessage,
   type DirectMessage,
@@ -154,7 +155,6 @@ export function SettingsModal({
   return (
     <ModalShell title="إعدادات الحساب" onClose={onClose}>
       <div className="space-y-5">
-        {/* Avatar */}
         <div className="flex flex-col items-center gap-2">
           <label className="group flex cursor-pointer flex-col items-center gap-2">
             {user.avatar ? (
@@ -176,7 +176,6 @@ export function SettingsModal({
           </label>
         </div>
 
-        {/* Display Name */}
         <div className="space-y-2 rounded-xl border border-white/10 bg-black/40 p-3.5">
           <label className="block text-xs font-bold text-zinc-400">الاسم الظاهر في الغرف</label>
           <div className="flex gap-2">
@@ -198,7 +197,6 @@ export function SettingsModal({
           </div>
         </div>
 
-        {/* Username (30-day rule) */}
         <div className="space-y-2 rounded-xl border border-white/10 bg-black/40 p-3.5">
           <label className="block text-xs font-bold text-zinc-400">
             اسم المستخدم (يمكن تغييره مرة كل 30 يوماً خارج الغرف)
@@ -237,38 +235,96 @@ export function SettingsModal({
 
 /* ---------------- Rules Modal ---------------- */
 export function RulesModal({ onClose }: { onClose: () => void }) {
+  const [tab, setTab] = useState<'mafia' | 'imposter'>('mafia');
+
   return (
-    <ModalShell title="قوانين لعبة المافيا" onClose={onClose}>
-      <div className="space-y-4 text-right text-sm leading-relaxed text-zinc-200">
-        <p className="rounded-xl border border-[#FFC928]/25 bg-[#FFC928]/10 p-3 text-xs font-bold text-[#FFC928]">
-          الحد الأدنى لبدء الجولة 4 لاعبين. تتناوب اللعبة بين مرحلة الليل السرية ومرحلة النهار للنقاش والتصويت.
-        </p>
-
-        <div className="space-y-2.5">
-          {(['mafia', 'doctor', 'detective', 'citizen'] as const).map((role) => {
-            const info = ROLE_META[role];
-            return (
-              <div key={role} className="flex items-start gap-3 rounded-xl border border-white/10 bg-[#1c1c23] p-3">
-                <img
-                  src={info.image}
-                  alt={info.title}
-                  className="h-14 w-11 shrink-0 rounded-lg border border-[#FFC928]/50 object-cover"
-                />
-                <div>
-                  <div className="font-black text-[#FFC928]">{info.title}</div>
-                  <p className="mt-0.5 text-xs text-zinc-300">{info.description}</p>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        <ul className="list-disc space-y-1.5 pr-5 text-xs text-zinc-300">
-          <li>تفوز المدينة إذا تم طرد جميع أفراد المافيا بالتصويت.</li>
-          <li>تفوز المافيا إذا أصبح عددها مساوياً أو أكبر من عدد الأبرياء الأحياء.</li>
-          <li>إذا انقطع اتصالك مؤقتاً، سيعيدك النظام تلقائياً إلى نفس الغرفة والجولة عند عودة الشبكة.</li>
-        </ul>
+    <ModalShell title="قوانين الألعاب" onClose={onClose}>
+      <div className="mb-4 grid grid-cols-2 gap-1.5 rounded-xl bg-black/60 p-1">
+        <button
+          type="button"
+          onClick={() => setTab('mafia')}
+          className={`min-h-[40px] rounded-lg text-xs font-black transition ${
+            tab === 'mafia' ? 'bg-[#FFC928] text-black' : 'text-zinc-300 hover:text-white'
+          }`}
+        >
+          مافيا زايد (4–14)
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('imposter')}
+          className={`min-h-[40px] rounded-lg text-xs font-black transition ${
+            tab === 'imposter' ? 'bg-[#90002F] text-white' : 'text-zinc-300 hover:text-white'
+          }`}
+        >
+          إمبوستر زايد (3–12)
+        </button>
       </div>
+
+      {tab === 'mafia' ? (
+        <div className="space-y-4 text-right text-sm leading-relaxed text-zinc-200">
+          <p className="rounded-xl border border-[#FFC928]/25 bg-[#FFC928]/10 p-3 text-xs font-bold text-[#FFC928]">
+            الحد الأدنى 4 لاعبين. كل صباح يظهر دليل جنائي حقيقي (رقم المقعد، شهود العيان، سجل التصويت) لتشك في المافيا بحجة واضحة.
+          </p>
+
+          <div className="space-y-2.5">
+            {(['mafia', 'doctor', 'detective', 'citizen'] as const).map((role) => {
+              const info = ROLE_META[role];
+              return (
+                <div key={role} className="flex items-start gap-3 rounded-xl border border-white/10 bg-[#1c1c23] p-3">
+                  <img
+                    src={info.image}
+                    alt={info.title}
+                    referrerPolicy="no-referrer"
+                    className="h-14 w-11 shrink-0 rounded-lg border border-[#FFC928]/50 object-cover"
+                  />
+                  <div>
+                    <div className="font-black text-[#FFC928]">{info.title}</div>
+                    <p className="mt-0.5 text-xs text-zinc-300">{info.description}</p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <ul className="list-disc space-y-1.5 pr-5 text-xs text-zinc-300">
+            <li>أثناء النهار، اضغط &quot;شكّيت فيه&quot; على أي لاعب واختر السبب لتوجيه أنظار المدينة نحوه.</li>
+            <li>راجع سجل التصويت السابق لتعرف من دافع عن المافيا أو صوّت ضد الأبرياء.</li>
+            <li>تفوز المدينة بطرد كل المافيا، وتفوز المافيا إذا تساوى عددها مع الأبرياء.</li>
+          </ul>
+        </div>
+      ) : (
+        <div className="space-y-4 text-right text-sm leading-relaxed text-zinc-200">
+          <p className="rounded-xl border border-rose-500/35 bg-rose-950/35 p-3 text-xs font-bold text-rose-200">
+            من 3 إلى 12 لاعب. الجميع يرى الفئة والكلمة السرية ما عدا الإمبوستر (برا السالفة) يرى الفئة فقط!
+          </p>
+
+          <div className="space-y-2.5">
+            {(['insider', 'imposter'] as const).map((role) => {
+              const info = IMPOSTER_ROLE_META[role];
+              return (
+                <div key={role} className="flex items-start gap-3 rounded-xl border border-white/10 bg-[#1c1c23] p-3">
+                  <img
+                    src={info.image}
+                    alt={info.title}
+                    referrerPolicy="no-referrer"
+                    className="h-14 w-11 shrink-0 rounded-lg border border-[#FFC928]/50 object-cover"
+                  />
+                  <div>
+                    <div className="font-black text-[#FFC928]">{info.title}</div>
+                    <p className="mt-0.5 text-xs text-zinc-300">{info.description}</p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <ul className="list-disc space-y-1.5 pr-5 text-xs text-zinc-300">
+            <li>في جولة التلميحات، كل لاعب يكتب أو يقول تلميحاً واحداً يثبت أنه يعرف الكلمة بدون كشفها.</li>
+            <li>في النقاش، استجوبوا أصحاب التلميحات الغامضة ووجّهوا الشكوك قبل التصويت.</li>
+            <li>حتى لو تم كشف الإمبوستر، يحصل على فرصة أخيرة لاختيار الكلمة السرية من 6 خيارات لسرقة الفوز!</li>
+          </ul>
+        </div>
+      )}
     </ModalShell>
   );
 }

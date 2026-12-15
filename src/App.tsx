@@ -15,10 +15,12 @@ import {
   SettingsModal,
 } from './components/ModalsAndDrawers.tsx';
 import { TopBar } from './components/TopBar.tsx';
+import type { ImposterCategoryId } from './data/imposterWords.ts';
 import { useVoiceChat } from './hooks/useVoiceChat.ts';
 import type {
   DetectiveClue,
   DirectMessage,
+  GameType,
   PrivateGameStatePayload,
   PublicUser,
   RoomStatePayload,
@@ -32,9 +34,14 @@ const INITIAL_PRIVATE_STATE: PrivateGameStatePayload = {
   mafiaTeammates: [],
   mafiaVotes: {},
   nightChoice: null,
-  dayVoteChoice: null,
   detectiveClues: [],
   mafiaMessages: [],
+  imposterRole: null,
+  secretWord: null,
+  imposterTeammates: [],
+  myHintSubmitted: false,
+  myHintText: null,
+  dayVoteChoice: null,
   spectatorMessages: [],
   deathReason: null,
 };
@@ -58,7 +65,6 @@ export default function App() {
   const [roleCardFlipped, setRoleCardFlipped] = useState(false);
   const [spectatingDead, setSpectatingDead] = useState(false);
 
-  // DM state
   const [dmOpen, setDmOpen] = useState(false);
   const [selectedDmPeer, setSelectedDmPeer] = useState<{
     username: string;
@@ -68,7 +74,6 @@ export default function App() {
   const [dmThreads, setDmThreads] = useState<Record<string, DirectMessage[]>>({});
   const [unreadDmCount, setUnreadDmCount] = useState(0);
 
-  // Toast notification
   const [toast, setToast] = useState<{ text: string; isError: boolean } | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const prevPhaseRef = useRef<string | null>(null);
@@ -83,7 +88,6 @@ export default function App() {
   const globalMuteRef = useRef(globalMute);
   globalMuteRef.current = globalMute;
 
-  // Voice Chat Hook
   const voice = useVoiceChat({
     socket,
     token,
@@ -94,7 +98,6 @@ export default function App() {
     onNotify: showToast,
   });
 
-  // Connect Socket.IO whenever authenticated token changes
   useEffect(() => {
     if (!token || !user) {
       setSocket((prev) => {
@@ -176,7 +179,6 @@ export default function App() {
     };
   }, [token, user?.username, showToast]);
 
-  // Live countdown ticker synced with server phaseEndsAt
   useEffect(() => {
     if (!room?.phaseEndsAt) {
       setTimerSeconds(0);
@@ -191,7 +193,6 @@ export default function App() {
     return () => clearInterval(id);
   }, [room?.phaseEndsAt]);
 
-  // Phase transition sound & role reveal card automation
   useEffect(() => {
     if (!room) {
       prevPhaseRef.current = null;
@@ -215,17 +216,22 @@ export default function App() {
       } else if (room.phase === 'night') {
         setShowRoleModal(false);
         playGameSound('night', globalMute);
+      } else if (room.phase === 'hints') {
+        setShowRoleModal(false);
+        playGameSound('day', globalMute);
       } else if (room.phase === 'day') {
         setShowMafiaChat(false);
         playGameSound('day', globalMute);
-      } else if (room.phase === 'voting') {
+      } else if (room.phase === 'voting' || room.phase === 'imposter_guess') {
         playGameSound('vote', globalMute);
       } else if (room.phase === 'gameover') {
         setShowMafiaChat(false);
-        const myRole = privateState.role;
         const won =
-          (room.winner === 'mafia' && myRole === 'mafia') ||
-          (room.winner === 'town' && myRole !== 'mafia');
+          room.gameType === 'imposter'
+            ? (room.winner === 'imposter' && privateState.imposterRole === 'imposter') ||
+              (room.winner === 'insiders' && privateState.imposterRole === 'insider')
+            : (room.winner === 'mafia' && privateState.role === 'mafia') ||
+              (room.winner === 'town' && privateState.role !== 'mafia');
         playGameSound(won ? 'win' : 'lose', globalMute);
       } else if (room.phase === 'lobby') {
         setSpectatingDead(false);
@@ -233,13 +239,21 @@ export default function App() {
         setShowMafiaChat(false);
       }
     }
-  }, [room?.phase, room?.round, room?.winner, privateState.role, globalMute, room]);
+  }, [
+    room?.phase,
+    room?.round,
+    room?.winner,
+    room?.gameType,
+    privateState.role,
+    privateState.imposterRole,
+    globalMute,
+    room,
+  ]);
 
-  // Actions
-  const handleCreateRoom = () => {
+  const handleCreateRoom = (gameType: GameType) => {
     if (!socket) return;
     setBusy(true);
-    socket.emit('room:create', {}, (res: { ok: boolean; error?: string }) => {
+    socket.emit('room:create', { gameType }, (res: { ok: boolean; error?: string }) => {
       setBusy(false);
       if (!res?.ok) {
         showToast(res?.error || 'تعذر إنشاء الغرفة.', true);
@@ -264,6 +278,13 @@ export default function App() {
       setRoom(null);
       setPrivateState(INITIAL_PRIVATE_STATE);
     });
+  };
+
+  const handleUpdateImposterSettings = (settings: {
+    imposterCategory?: ImposterCategoryId;
+    imposterCountSetting?: 1 | 2;
+  }) => {
+    socket?.emit('room:update-settings', settings);
   };
 
   const handleStartGame = () => {
@@ -295,6 +316,34 @@ export default function App() {
         }
       }
     );
+  };
+
+  const handleSubmitHint = (payload: { text?: string; viaVoice?: boolean }) => {
+    socket?.emit('imposter:submit-hint', payload, (res: { ok: boolean; error?: string }) => {
+      if (!res?.ok) {
+        showToast(res?.error || 'تعذر إرسال التلميح.', true);
+      } else {
+        showToast('تم تسجيل تلميحك.');
+      }
+    });
+  };
+
+  const handleGuessWord = (word: string) => {
+    socket?.emit('imposter:guess-word', { word }, (res: { ok: boolean; error?: string }) => {
+      if (!res?.ok) {
+        showToast(res?.error || 'تعذر إرسال التخمين.', true);
+      }
+    });
+  };
+
+  const handleAccuse = (targetUsername: string, reason: string) => {
+    socket?.emit('game:accuse', { targetUsername, reason }, (res: { ok: boolean; error?: string }) => {
+      if (!res?.ok) {
+        showToast(res?.error || 'تعذر تسجيل الشك.', true);
+      } else {
+        showToast('تم إعلان شكّك للاعبين!');
+      }
+    });
   };
 
   const handleCastVote = (targetUsername: string) => {
@@ -358,7 +407,6 @@ export default function App() {
         onGoHome={handleLeaveRoom}
       />
 
-      {/* Reconnect Banner */}
       {reconnecting && user && (
         <div className="sticky top-14 z-30 flex items-center justify-center gap-2 bg-amber-400 px-4 py-2 text-xs font-black text-black shadow-lg">
           <RefreshCw className="h-4 w-4 animate-spin" />
@@ -366,7 +414,6 @@ export default function App() {
         </div>
       )}
 
-      {/* Main Content Views */}
       <main className="flex-1">
         {!user || !token ? (
           <AuthView
@@ -393,10 +440,16 @@ export default function App() {
             room={room}
             myUsername={user.username}
             micActive={voice.micActive}
+            micLevel={voice.micLevel}
+            needsAudioUnlock={voice.needsAudioUnlock}
+            connectedPeersCount={voice.connectedPeersCount}
             mutedPeers={voice.mutedPeers}
             onToggleMic={voice.toggleMic}
+            onUnlockAudio={voice.unlockAudio}
+            onReconnectVoice={voice.reconnectVoice}
             onTogglePeerMute={voice.togglePeerMute}
             onKickPlayer={(targetUsername) => socket?.emit('room:kick', { targetUsername })}
+            onUpdateImposterSettings={handleUpdateImposterSettings}
             onStartGame={handleStartGame}
             onLeaveRoom={handleLeaveRoom}
             onSendChat={(text) => socket?.emit('chat:room', { text })}
@@ -409,6 +462,8 @@ export default function App() {
             myUsername={user.username}
             timerSeconds={timerSeconds}
             micActive={voice.micActive}
+            micLevel={voice.micLevel}
+            needsAudioUnlock={voice.needsAudioUnlock}
             showRoleModal={showRoleModal}
             roleCardFlipped={roleCardFlipped}
             spectatingDead={spectatingDead}
@@ -419,7 +474,12 @@ export default function App() {
               setShowRoleModal(true);
             }}
             onToggleMic={voice.toggleMic}
+            onUnlockAudio={voice.unlockAudio}
+            onReconnectVoice={voice.reconnectVoice}
             onNightAction={handleNightAction}
+            onSubmitHint={handleSubmitHint}
+            onGuessWord={handleGuessWord}
+            onAccuse={handleAccuse}
             onSkipDay={() => socket?.emit('game:skip-day')}
             onCastVote={handleCastVote}
             onSendRoomChat={(text) => socket?.emit('chat:room', { text })}
@@ -432,7 +492,6 @@ export default function App() {
         )}
       </main>
 
-      {/* Modals & Drawers */}
       {activeModal === 'about' && (
         <AboutModal onClose={() => setActiveModal(null)} onNotify={showToast} />
       )}
@@ -479,7 +538,7 @@ export default function App() {
         />
       )}
 
-      {showMafiaChat && user && privateState.role === 'mafia' && (
+      {showMafiaChat && user && room?.gameType === 'mafia' && privateState.role === 'mafia' && (
         <MafiaChatModal
           messages={privateState.mafiaMessages}
           myUsername={user.username}
@@ -504,7 +563,6 @@ export default function App() {
         />
       )}
 
-      {/* Toast Notification */}
       {toast && (
         <div
           role="status"

@@ -15,9 +15,9 @@ export default defineConfig(() => {
         includeAssets: ['apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: '/',
-          name: 'المافيا | Zayed',
-          short_name: 'المافيا',
-          description: 'لعبة المافيا الجماعية أونلاين بالصوت والدردشة الفورية مع الأصدقاء',
+          name: 'ألعاب زايد | المافيا وإمبوستر',
+          short_name: 'ألعاب زايد',
+          description: 'العب المافيا وإمبوستر زايد أونلاين بالصوت والدردشة الفورية مع الأصدقاء',
           theme_color: '#050507',
           background_color: '#050507',
           display: 'standalone',
@@ -26,6 +26,7 @@ export default defineConfig(() => {
           scope: '/',
           lang: 'ar',
           dir: 'rtl',
+          prefer_related_applications: false,
           icons: [
             {
               src: '/pwa-192x192.png',
