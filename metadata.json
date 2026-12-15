@@ -1,0 +1,6 @@
+{
+  "name": "المافيا | Zayed",
+  "description": "لعبة المافيا الجماعية أونلاين بالصوت والدردشة الفورية مع الأصدقاء",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
