@@ -3,10 +3,12 @@ import {
   Camera,
   Check,
   Copy,
+  Globe,
   LogOut,
   MessageCircle,
   Search,
   Send,
+  Share2,
   Skull,
   UserMinus,
   UserPlus,
@@ -14,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import QRCode from 'qrcode';
+import { useLang } from '../i18n.tsx';
 import {
   APP_LOGO_SRC,
   IMPOSTER_ROLE_META,
@@ -32,6 +35,7 @@ interface ModalShellProps {
 }
 
 function ModalShell({ title, onClose, children }: ModalShellProps) {
+  const { tr } = useLang();
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
@@ -39,14 +43,14 @@ function ModalShell({ title, onClose, children }: ModalShellProps) {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="max-h-[86vh] w-full max-w-md overflow-y-auto rounded-2xl border border-[#F5B82E]/60 bg-[#12151e] p-5 shadow-2xl">
+      <div className="max-h-[86vh] w-full max-w-md overflow-y-auto rounded-2xl border border-white/15 bg-[#121927] p-5 shadow-2xl">
         <div className="mb-4 flex items-center justify-between border-b border-white/10 pb-3">
-          <h3 className="text-lg font-black text-[#F5B82E]">{title}</h3>
+          <h3 className="text-lg font-black text-[#34D399]">{title}</h3>
           <button
             type="button"
             onClick={onClose}
-            aria-label="إغلاق"
-            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-zinc-400 transition hover:bg-white/10 hover:text-white"
+            aria-label={tr('إغلاق', 'Close')}
+            className="flex min-h-[42px] min-w-[42px] items-center justify-center rounded-xl text-slate-400 transition hover:bg-white/10 hover:text-white"
           >
             <X className="h-5 w-5" />
           </button>
@@ -75,6 +79,7 @@ export function SettingsModal({
   onClose,
   onNotify,
 }: SettingsModalProps) {
+  const { lang, setLang, tr } = useLang();
   const [displayName, setDisplayName] = useState(user.displayName);
   const [newUsername, setNewUsername] = useState(user.username);
   const [saving, setSaving] = useState(false);
@@ -94,13 +99,13 @@ export function SettingsModal({
       });
       const data = await res.json();
       if (!res.ok) {
-        onNotify(data?.error || 'تعذر تحديث الصورة.', true);
+        onNotify(data?.error || tr('تعذر تحديث الصورة.', 'Failed to update photo.'), true);
         return;
       }
       onUpdateUser(data.user);
-      onNotify('تم تحديث الصورة الشخصية!');
+      onNotify(tr('تم تحديث الصورة الشخصية!', 'Profile photo updated!'));
     } catch {
-      onNotify('حدث خطأ أثناء رفع الصورة.', true);
+      onNotify(tr('حدث خطأ أثناء رفع الصورة.', 'Failed uploading photo.'), true);
     }
   };
 
@@ -118,11 +123,11 @@ export function SettingsModal({
       });
       const data = await res.json();
       if (!res.ok) {
-        onNotify(data?.error || 'تعذر حفظ الاسم.', true);
+        onNotify(data?.error || tr('تعذر حفظ الاسم.', 'Failed to save name.'), true);
         return;
       }
       onUpdateUser(data.user);
-      onNotify('تم تحديث الاسم الظاهر!');
+      onNotify(tr('تم تحديث الاسم الظاهر!', 'Display name updated!'));
     } finally {
       setSaving(false);
     }
@@ -142,64 +147,94 @@ export function SettingsModal({
       });
       const data = await res.json();
       if (!res.ok) {
-        onNotify(data?.error || 'تعذر تغيير اسم المستخدم.', true);
+        onNotify(data?.error || tr('تعذر تغيير اسم المستخدم.', 'Failed to change username.'), true);
         return;
       }
       onUpdateUser(data.user, data.token);
-      onNotify('تم تغيير اسم المستخدم بنجاح!');
+      onNotify(tr('تم تغيير اسم المستخدم بنجاح!', 'Username updated!'));
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <ModalShell title="إعدادات الحساب" onClose={onClose}>
-      <div className="space-y-5">
+    <ModalShell title={tr('إعدادات الحساب', 'Account Settings')} onClose={onClose}>
+      <div className="space-y-4">
         <div className="flex flex-col items-center gap-2">
           <label className="group flex cursor-pointer flex-col items-center gap-2">
             {user.avatar ? (
               <img
                 src={user.avatar}
                 alt={user.displayName}
-                className="h-24 w-24 rounded-full border-2 border-[#F5B82E] object-cover"
+                className="h-20 w-20 rounded-full border-2 border-[#10B981] object-cover"
               />
             ) : (
-              <div className="flex h-24 w-24 items-center justify-center rounded-full border-2 border-[#F5B82E] bg-[#9F1239] text-3xl font-black text-[#F5B82E]">
+              <div className="flex h-20 w-20 items-center justify-center rounded-full border-2 border-[#10B981] bg-[#1A2336] text-2xl font-black text-[#34D399]">
                 {getInitialsAvatar(user.displayName)}
               </div>
             )}
-            <span className="inline-flex min-h-[38px] items-center gap-2 rounded-full border border-[#F5B82E]/50 bg-zinc-900 px-4 text-xs font-bold text-[#F5B82E] group-hover:bg-zinc-800">
+            <span className="inline-flex min-h-[36px] items-center gap-2 rounded-xl border border-white/10 bg-[#1A2336] px-4 text-xs font-bold text-[#34D399] group-hover:bg-[#232f47]">
               <Camera className="h-4 w-4" />
-              تغيير الصورة الشخصية
+              {tr('تغيير الصورة الشخصية', 'Change Profile Photo')}
             </span>
             <input type="file" accept="image/*" className="hidden" onChange={handleAvatarChange} />
           </label>
         </div>
 
-        <div className="space-y-2 rounded-xl border border-white/10 bg-black/40 p-3.5">
-          <label className="block text-xs font-bold text-zinc-400">الاسم الظاهر في الغرف</label>
+        {/* Language Preference */}
+        <div className="space-y-2 rounded-xl border border-white/10 bg-[#0A0F1A]/75 p-3.5">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-400">
+            <Globe className="h-3.5 w-3.5 text-[#34D399]" />
+            <span>{tr('لغة الواجهة', 'App Language')}</span>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setLang('ar')}
+              className={`min-h-[40px] rounded-xl text-xs font-black transition ${
+                lang === 'ar' ? 'bg-[#10B981] text-black' : 'border border-white/10 bg-[#1A2336] text-slate-300'
+              }`}
+            >
+              العربية
+            </button>
+            <button
+              type="button"
+              onClick={() => setLang('en')}
+              className={`font-latin min-h-[40px] rounded-xl text-xs font-black transition ${
+                lang === 'en' ? 'bg-[#10B981] text-black' : 'border border-white/10 bg-[#1A2336] text-slate-300'
+              }`}
+            >
+              English
+            </button>
+          </div>
+        </div>
+
+        <div className="space-y-2 rounded-xl border border-white/10 bg-[#0A0F1A]/75 p-3.5">
+          <label className="block text-xs font-bold text-slate-400">
+            {tr('الاسم الظاهر في الغرف', 'Display Name')}
+          </label>
           <div className="flex gap-2">
             <input
               type="text"
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
-              className="min-h-[44px] flex-1 rounded-xl border border-white/15 bg-[#1b1b22] px-3 text-sm text-white focus:border-[#F5B82E] focus:outline-none"
+              className="min-h-[44px] flex-1 rounded-xl border border-white/10 bg-[#1A2336] px-3 text-sm text-white focus:border-[#10B981] focus:outline-none"
             />
             <button
               type="button"
               disabled={saving}
               onClick={handleSaveDisplayName}
-              className="flex min-h-[44px] items-center gap-1 rounded-xl bg-[#F5B82E] px-4 text-xs font-black text-black"
+              className="flex min-h-[44px] items-center gap-1 rounded-xl bg-[#10B981] px-4 text-xs font-black text-black"
             >
               <Check className="h-4 w-4" />
-              حفظ
+              {tr('حفظ', 'Save')}
             </button>
           </div>
         </div>
 
-        <div className="space-y-2 rounded-xl border border-white/10 bg-black/40 p-3.5">
-          <label className="block text-xs font-bold text-zinc-400">
-            اسم المستخدم (يمكن تغييره مرة كل 30 يوماً خارج الغرف)
+        <div className="space-y-2 rounded-xl border border-white/10 bg-[#0A0F1A]/75 p-3.5">
+          <label className="block text-xs font-bold text-slate-400">
+            {tr('اسم المستخدم (كل 30 يوماً خارج الغرف)', 'Username (once every 30 days outside rooms)')}
           </label>
           <div className="flex gap-2">
             <input
@@ -207,15 +242,15 @@ export function SettingsModal({
               dir="ltr"
               value={newUsername}
               onChange={(e) => setNewUsername(e.target.value)}
-              className="min-h-[44px] flex-1 rounded-xl border border-white/15 bg-[#1b1b22] px-3 text-left font-latin text-sm text-white focus:border-[#F5B82E] focus:outline-none"
+              className="min-h-[44px] flex-1 rounded-xl border border-white/10 bg-[#1A2336] px-3 text-left font-latin text-sm text-white focus:border-[#10B981] focus:outline-none"
             />
             <button
               type="button"
               disabled={saving}
               onClick={handleSaveUsername}
-              className="flex min-h-[44px] items-center gap-1 rounded-xl bg-zinc-700 px-4 text-xs font-extrabold text-white hover:bg-zinc-600"
+              className="flex min-h-[44px] items-center gap-1 rounded-xl bg-[#1A2336] px-4 text-xs font-extrabold text-white hover:bg-[#232f47]"
             >
-              تغيير
+              {tr('تغيير', 'Update')}
             </button>
           </div>
         </div>
@@ -223,10 +258,10 @@ export function SettingsModal({
         <button
           type="button"
           onClick={onLogout}
-          className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#9F1239] text-sm font-black text-white transition hover:bg-[#ad0039]"
+          className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#F43F5E] text-sm font-black text-white transition hover:bg-[#fb7185]"
         >
           <LogOut className="h-4 w-4" />
-          تسجيل الخروج
+          {tr('تسجيل الخروج', 'Sign Out')}
         </button>
       </div>
     </ModalShell>
@@ -235,94 +270,107 @@ export function SettingsModal({
 
 /* ---------------- Rules Modal ---------------- */
 export function RulesModal({ onClose }: { onClose: () => void }) {
+  const { tr } = useLang();
   const [tab, setTab] = useState<'mafia' | 'imposter'>('mafia');
 
   return (
-    <ModalShell title="قوانين الألعاب" onClose={onClose}>
-      <div className="mb-4 grid grid-cols-2 gap-1.5 rounded-xl bg-black/60 p-1">
+    <ModalShell title={tr('قوانين الألعاب', 'Game Rules')} onClose={onClose}>
+      <div className="mb-4 grid grid-cols-2 gap-1.5 rounded-xl bg-[#0A0F1A] p-1">
         <button
           type="button"
           onClick={() => setTab('mafia')}
           className={`min-h-[40px] rounded-lg text-xs font-black transition ${
-            tab === 'mafia' ? 'bg-[#F5B82E] text-black' : 'text-zinc-300 hover:text-white'
+            tab === 'mafia' ? 'bg-[#10B981] text-black' : 'text-slate-300 hover:text-white'
           }`}
         >
-          مافيا زايد (4–14)
+          {tr('المافيا (4–14)', 'Mafia (4–14)')}
         </button>
         <button
           type="button"
           onClick={() => setTab('imposter')}
           className={`min-h-[40px] rounded-lg text-xs font-black transition ${
-            tab === 'imposter' ? 'bg-[#9F1239] text-white' : 'text-zinc-300 hover:text-white'
+            tab === 'imposter' ? 'bg-[#F43F5E] text-white' : 'text-slate-300 hover:text-white'
           }`}
         >
-          إمبوستر زايد (3–12)
+          {tr('إمبوستر (3–12)', 'Imposter (3–12)')}
         </button>
       </div>
 
       {tab === 'mafia' ? (
-        <div className="space-y-4 text-right text-sm leading-relaxed text-zinc-200">
-          <p className="rounded-xl border border-[#F5B82E]/25 bg-[#F5B82E]/10 p-3 text-xs font-bold text-[#F5B82E]">
-            الحد الأدنى 4 لاعبين. كل صباح يظهر دليل جنائي حقيقي (رقم المقعد، شهود العيان، سجل التصويت) لتشك في المافيا بحجة واضحة.
+        <div className="space-y-4 text-sm leading-relaxed text-slate-200">
+          <p className="rounded-xl border border-[#10B981]/25 bg-[#10B981]/10 p-3 text-xs font-bold text-[#34D399]">
+            {tr(
+              'الحد الأدنى 4 لاعبين. كل صباح يظهر دليل جنائي حقيقي (رقم المقعد، شهود العيان، سجل التصويت) لتشك في المافيا بحجة واضحة.',
+              'Minimum 4 players. Every morning a real forensic clue appears (seat number, proximity, voting trail) to deduce who the Mafia is.'
+            )}
           </p>
 
           <div className="space-y-2.5">
             {(['mafia', 'doctor', 'detective', 'citizen'] as const).map((role) => {
               const info = ROLE_META[role];
               return (
-                <div key={role} className="flex items-start gap-3 rounded-xl border border-white/10 bg-[#1c1c23] p-3">
+                <div key={role} className="flex items-start gap-3 rounded-xl border border-white/10 bg-[#1A2336] p-3">
                   <img
                     src={info.image}
-                    alt={info.title}
+                    alt={tr(info.title, info.english)}
                     referrerPolicy="no-referrer"
-                    className="h-14 w-11 shrink-0 rounded-lg border border-[#F5B82E]/50 object-cover"
+                    className="h-14 w-11 shrink-0 rounded-lg border border-white/20 object-cover"
                   />
                   <div>
-                    <div className="font-black text-[#F5B82E]">{info.title}</div>
-                    <p className="mt-0.5 text-xs text-zinc-300">{info.description}</p>
+                    <div className="font-black text-[#34D399]">{tr(info.title, info.english)}</div>
+                    <p className="mt-0.5 text-xs text-slate-300">
+                      {tr(
+                        info.description,
+                        role === 'mafia'
+                          ? 'Eliminate town players secretly at night without getting caught during the day.'
+                          : role === 'doctor'
+                          ? 'Protect one player every night (including yourself) from the Mafia.'
+                          : role === 'detective'
+                          ? 'Investigate one player each night to learn if they are Mafia or innocent.'
+                          : 'Analyze clues, voting history, and accuse suspects to eliminate the Mafia.'
+                      )}
+                    </p>
                   </div>
                 </div>
               );
             })}
           </div>
-
-          <ul className="list-disc space-y-1.5 pr-5 text-xs text-zinc-300">
-            <li>أثناء النهار، اضغط &quot;شكّيت فيه&quot; على أي لاعب واختر السبب لتوجيه أنظار المدينة نحوه.</li>
-            <li>راجع سجل التصويت السابق لتعرف من دافع عن المافيا أو صوّت ضد الأبرياء.</li>
-            <li>تفوز المدينة بطرد كل المافيا، وتفوز المافيا إذا تساوى عددها مع الأبرياء.</li>
-          </ul>
         </div>
       ) : (
-        <div className="space-y-4 text-right text-sm leading-relaxed text-zinc-200">
+        <div className="space-y-4 text-sm leading-relaxed text-slate-200">
           <p className="rounded-xl border border-rose-500/35 bg-rose-950/35 p-3 text-xs font-bold text-rose-200">
-            من 3 إلى 12 لاعب. الجميع يرى الفئة والكلمة السرية ما عدا الإمبوستر (برا السالفة) يرى الفئة فقط!
+            {tr(
+              'من 3 إلى 12 لاعب. الجميع يرى الفئة والكلمة السرية ما عدا الإمبوستر (برا السالفة) يرى الفئة فقط!',
+              '3–12 players. Everyone sees the category & secret word except the Imposter, who only sees the category!'
+            )}
           </p>
 
           <div className="space-y-2.5">
             {(['insider', 'imposter'] as const).map((role) => {
               const info = IMPOSTER_ROLE_META[role];
               return (
-                <div key={role} className="flex items-start gap-3 rounded-xl border border-white/10 bg-[#1c1c23] p-3">
+                <div key={role} className="flex items-start gap-3 rounded-xl border border-white/10 bg-[#1A2336] p-3">
                   <img
                     src={info.image}
-                    alt={info.title}
+                    alt={tr(info.title, info.english)}
                     referrerPolicy="no-referrer"
-                    className="h-14 w-11 shrink-0 rounded-lg border border-[#F5B82E]/50 object-cover"
+                    className="h-14 w-11 shrink-0 rounded-lg border border-white/20 object-cover"
                   />
                   <div>
-                    <div className="font-black text-[#F5B82E]">{info.title}</div>
-                    <p className="mt-0.5 text-xs text-zinc-300">{info.description}</p>
+                    <div className="font-black text-[#34D399]">{tr(info.title, info.english)}</div>
+                    <p className="mt-0.5 text-xs text-slate-300">
+                      {tr(
+                        info.description,
+                        role === 'insider'
+                          ? 'You know the secret word! Give a clever clue without making it obvious to the Imposter.'
+                          : 'You do not know the secret word! Blend in, and if voted out you get one last guess to steal the win.'
+                      )}
+                    </p>
                   </div>
                 </div>
               );
             })}
           </div>
-
-          <ul className="list-disc space-y-1.5 pr-5 text-xs text-zinc-300">
-            <li>في جولة التلميحات، كل لاعب يكتب أو يقول تلميحاً واحداً يثبت أنه يعرف الكلمة بدون كشفها.</li>
-            <li>في النقاش، استجوبوا أصحاب التلميحات الغامضة ووجّهوا الشكوك قبل التصويت.</li>
-            <li>حتى لو تم كشف الإمبوستر، يحصل على فرصة أخيرة لاختيار الكلمة السرية من 6 خيارات لسرقة الفوز!</li>
-          </ul>
         </div>
       )}
     </ModalShell>
@@ -337,6 +385,7 @@ export function AboutModal({
   onClose: () => void;
   onNotify: (msg: string, isError?: boolean) => void;
 }) {
+  const { tr } = useLang();
   const [copiedUser, setCopiedUser] = useState(false);
   const snapUsername = 'T67I9L';
 
@@ -344,32 +393,35 @@ export function AboutModal({
     try {
       await navigator.clipboard.writeText(snapUsername);
       setCopiedUser(true);
-      onNotify(`تم نسخ حساب السناب شات: ${snapUsername}`);
+      onNotify(tr(`تم نسخ حساب السناب شات: ${snapUsername}`, `Snapchat copied: ${snapUsername}`));
       setTimeout(() => setCopiedUser(false), 2000);
     } catch {
-      onNotify(`حساب المطور على سناب شات: ${snapUsername}`);
+      onNotify(`Snapchat: ${snapUsername}`);
     }
   };
 
   return (
-    <ModalShell title="تواصل مع المطور" onClose={onClose}>
+    <ModalShell title={tr('تواصل مع المطور', 'Contact Developer')} onClose={onClose}>
       <div className="space-y-4 text-center">
         <img
           src={APP_LOGO_SRC}
-          alt="MAFIA ZAYED"
-          className="mx-auto h-24 w-24 object-contain mix-blend-screen"
+          alt={tr('المُشتبه', 'SUSPECT')}
+          className="mx-auto h-20 w-20 rounded-2xl border border-white/10 object-cover shadow-lg"
         />
 
-        <div className="rounded-2xl border border-[#FFFC00]/45 bg-[#1b1b20] p-4 space-y-3">
-          <div className="text-base font-black text-[#F5B82E]">
-            عندك أي اقتراحات أو ملاحظات؟ تواصل مع المطور
+        <div className="space-y-3 rounded-2xl border border-white/10 bg-[#1A2336] p-4">
+          <div className="text-base font-black text-[#34D399]">
+            {tr('عندك اقتراح أو ملاحظة؟ تواصل معنا', 'Got feedback or ideas? Reach out')}
           </div>
-          <p className="text-xs leading-relaxed text-zinc-300">
-            لإرسال أفكار جديدة، تبليغ عن أي مشكلة، أو التواصل المباشر عبر تطبيق سناب شات:
+          <p className="text-xs leading-relaxed text-slate-300">
+            {tr(
+              'لإرسال أفكار جديدة أو التبليغ عن أي مشكلة عبر سناب شات:',
+              'Send feature ideas or bug reports directly on Snapchat:'
+            )}
           </p>
 
-          <div className="inline-flex items-center gap-2 rounded-xl border border-[#FFFC00]/40 bg-black/70 px-4 py-2">
-            <span className="text-xs font-bold text-zinc-400">سناب المطور:</span>
+          <div className="inline-flex items-center gap-2 rounded-xl border border-[#FFFC00]/40 bg-[#0A0F1A] px-4 py-2">
+            <span className="text-xs font-bold text-slate-400">Snapchat:</span>
             <span dir="ltr" className="font-latin text-base font-black tracking-wider text-[#FFFC00]">
               {snapUsername}
             </span>
@@ -379,21 +431,18 @@ export function AboutModal({
             <a
               href={`snapchat://add/${snapUsername}`}
               target="_top"
-              className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#FFFC00] px-4 text-sm font-black text-black shadow-lg transition hover:bg-[#fff74d] active:scale-[0.98]"
+              className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#FFFC00] px-4 text-sm font-black text-black shadow-lg transition hover:bg-[#fff74d] active:scale-[0.98]"
             >
-              <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current" aria-hidden="true">
-                <path d="M12.166 2c2.596.02 4.825 1.883 5.197 4.49.115.803.058 1.622-.01 2.41l-.024.28c.316.143.732.162 1.07.08.308-.075.647-.012.878.187.245.211.347.551.266.885-.102.419-.443.719-.843.873l-.207.078c-.312.118-.725.274-.827.583-.068.204.018.431.147.626.64.97 1.617 1.88 2.86 2.266.337.105.595.367.674.715.083.364-.048.742-.337.967-.464.361-1.08.567-1.693.714-.148.036-.299.071-.443.112-.116.033-.197.084-.229.181-.05.15-.023.346-.011.519.019.27-.11.53-.346.666-.27.155-.598.183-.922.212l-.287.026c-.626.062-1.262.17-1.801.515-.509.326-.953.751-1.503 1.057-.585.326-1.242.495-1.916.495h-.05c-.674 0-1.331-.169-1.916-.495-.55-.306-.994-.731-1.503-1.057-.539-.345-1.175-.453-1.801-.515l-.287-.026c-.324-.029-.652-.057-.922-.212a.725.725 0 0 1-.346-.666c.012-.173.039-.369-.011-.519-.032-.097-.113-.148-.229-.181a9.8 9.8 0 0 0-.443-.112c-.613-.147-1.229-.353-1.693-.714a.933.933 0 0 1-.337-.967.937.937 0 0 1 .674-.715c1.243-.386 2.22-1.296 2.86-2.266.129-.195.215-.422.147-.626-.102-.309-.515-.465-.827-.583l-.207-.078c-.4-.154-.741-.454-.843-.873-.081-.334.021-.674.266-.885.231-.199.57-.262.878-.187.338.082.754.063 1.07-.08l-.024-.28c-.068-.788-.125-1.607-.01-2.41C7.175 3.883 9.404 2.02 12 2h.166z" />
-              </svg>
-              فتح حساب السناب شات في التطبيق
+              {tr('فتح سناب شات', 'Open Snapchat')}
             </a>
 
             <button
               type="button"
               onClick={handleCopySnap}
-              className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-black/50 text-xs font-extrabold text-zinc-200 transition hover:bg-white/10"
+              className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-[#0A0F1A] text-xs font-extrabold text-slate-200 transition hover:bg-white/10"
             >
               {copiedUser ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
-              {copiedUser ? 'تم نسخ اليوزر' : `نسخ اليوزر (${snapUsername})`}
+              {copiedUser ? tr('تم النسخ', 'Copied') : `${tr('نسخ اليوزر', 'Copy Username')} (${snapUsername})`}
             </button>
           </div>
         </div>
@@ -401,16 +450,16 @@ export function AboutModal({
         <button
           type="button"
           onClick={onClose}
-          className="min-h-[46px] w-full rounded-xl bg-zinc-800 text-sm font-black text-white hover:bg-zinc-700"
+          className="min-h-[44px] w-full rounded-xl bg-[#1A2336] text-sm font-black text-white hover:bg-[#232f47]"
         >
-          إغلاق
+          {tr('إغلاق', 'Close')}
         </button>
       </div>
     </ModalShell>
   );
 }
 
-/* ---------------- QR Share Modal ---------------- */
+/* ---------------- QR & Share Modal ---------------- */
 interface QrShareModalProps {
   roomCode: string | null;
   onClose: () => void;
@@ -418,6 +467,7 @@ interface QrShareModalProps {
 }
 
 export function QrShareModal({ roomCode, onClose, onNotify }: QrShareModalProps) {
+  const { tr } = useLang();
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [copied, setCopied] = useState(false);
 
@@ -433,9 +483,9 @@ export function QrShareModal({ roomCode, onClose, onNotify }: QrShareModalProps)
   useEffect(() => {
     if (!shareUrl) return;
     QRCode.toDataURL(shareUrl, {
-      width: 260,
+      width: 240,
       margin: 2,
-      color: { dark: '#000000', light: '#FFFFFF' },
+      color: { dark: '#0A0F1A', light: '#FFFFFF' },
     })
       .then(setQrDataUrl)
       .catch(() => {});
@@ -445,47 +495,85 @@ export function QrShareModal({ roomCode, onClose, onNotify }: QrShareModalProps)
     try {
       await navigator.clipboard.writeText(shareUrl);
       setCopied(true);
-      onNotify('تم نسخ الرابط!');
+      onNotify(tr('تم نسخ الرابط!', 'Link copied!'));
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      onNotify('تعذر النسخ التلقائي، يمكنك تحديد الرابط ونسخه.', true);
+      onNotify(shareUrl);
     }
   };
 
+  const handleNativeShare = async () => {
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: tr('المُشتبه | المافيا وإمبوستر', 'SUSPECT | Mafia & Imposter'),
+          text: roomCode
+            ? tr(`انضم لغرفتي الآن! كود الغرفة: ${roomCode}`, `Join my room! Code: ${roomCode}`)
+            : tr('انضم معي لنلعب المافيا وإمبوستر أونلاين!', 'Join me to play Mafia & Imposter online!'),
+          url: shareUrl,
+        });
+        return;
+      } catch {
+        // fallback to copy
+      }
+    }
+    await handleCopy();
+  };
+
   return (
-    <ModalShell title="فتح اللعبة على جوال آخر" onClose={onClose}>
+    <ModalShell title={tr('مشاركة اللعبة مع أصدقائك', 'Share With Friends')} onClose={onClose}>
       <div className="space-y-4 text-center">
-        <p className="text-xs font-bold leading-relaxed text-zinc-300 sm:text-sm">
-          وجّه كاميرا الجوال الثاني نحو رمز الـ QR لفتح اللعبة مباشرة بدون كتابة الرابط
-          {roomCode ? ` (سيتم تعبئة كود الغرفة ${roomCode} تلقائياً)` : ''}.
+        <p className="text-xs font-bold leading-relaxed text-slate-300 sm:text-sm">
+          {roomCode
+            ? tr(
+                `امسح الكود أو أرسل الرابط لأصحابك للدخول للغرفة (${roomCode}) مباشرة:`,
+                `Scan QR or send the invite link to join room (${roomCode}) directly:`
+              )
+            : tr(
+                'امسح الرمز بكاميرا جوال صديقك أو شاركه الرابط مباشرة:',
+                'Scan QR with a friend’s phone or share the link directly:'
+              )}
         </p>
 
         {qrDataUrl && (
-          <div className="mx-auto inline-block rounded-2xl border-2 border-[#F5B82E] bg-white p-3 shadow-lg">
-            <img src={qrDataUrl} alt="رمز QR لرابط اللعبة" className="h-52 w-52" />
+          <div className="mx-auto inline-block rounded-2xl border-2 border-[#10B981] bg-white p-3 shadow-lg">
+            <img src={qrDataUrl} alt="QR Code" className="h-48 w-48" />
           </div>
         )}
 
-        <div className="rounded-xl border border-white/10 bg-black/60 p-3">
-          <div dir="ltr" className="break-all font-latin text-xs text-zinc-300">
+        <div className="rounded-xl border border-white/10 bg-[#0A0F1A] p-3">
+          <div dir="ltr" className="break-all font-latin text-xs text-slate-300">
             {shareUrl}
           </div>
         </div>
 
         {isDevPreview && (
           <p className="rounded-xl border border-amber-500/30 bg-amber-950/35 p-2.5 text-xs font-bold leading-relaxed text-amber-200">
-            ملاحظة: إذا ظهر خطأ 403 للآخرين، اضغط زر Share أو Deploy في أعلى AI Studio لتفعيل الوصول العام أو نشر التطبيق.
+            {tr(
+              'ملاحظة: إذا ظهر خطأ 403 للآخرين، اضغط Share أو Deploy في أعلى AI Studio.',
+              'Note: If others see 403, click Share or Deploy at the top of AI Studio.'
+            )}
           </p>
         )}
 
-        <button
-          type="button"
-          onClick={handleCopy}
-          className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#F5B82E] text-sm font-black text-black transition hover:bg-[#ffd54f]"
-        >
-          {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-          {copied ? 'تم نسخ الرابط' : 'نسخ رابط اللعبة'}
-        </button>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => void handleNativeShare()}
+            className="flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#10B981] text-xs font-black text-black transition hover:bg-[#34D399]"
+          >
+            <Share2 className="h-4 w-4" />
+            {tr('مشاركة سريعة', 'Share Now')}
+          </button>
+          <button
+            type="button"
+            onClick={handleCopy}
+            className="flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-white/10 bg-[#1A2336] text-xs font-black text-white transition hover:bg-[#232f47]"
+          >
+            {copied ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
+            {copied ? tr('تم النسخ', 'Copied') : tr('نسخ الرابط', 'Copy Link')}
+          </button>
+        </div>
       </div>
     </ModalShell>
   );
@@ -507,6 +595,7 @@ export function FriendsModal({
   onClose,
   onNotify,
 }: FriendsModalProps) {
+  const { tr } = useLang();
   const [friends, setFriends] = useState<SearchUserItem[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -541,45 +630,45 @@ export function FriendsModal({
     if (res.ok) {
       setFriends((prev) => prev.filter((f) => f.username !== username));
       onFriendsChanged();
-      onNotify('تمت إزالة الصديق من القائمة.');
+      onNotify(tr('تمت إزالة الصديق من القائمة.', 'Friend removed.'));
     }
   };
 
   return (
-    <ModalShell title="قائمة الأصدقاء" onClose={onClose}>
+    <ModalShell title={tr('قائمة الأصدقاء', 'Friends')} onClose={onClose}>
       {loading ? (
-        <div className="py-8 text-center text-sm text-zinc-400">جاري تحميل الأصدقاء...</div>
+        <div className="py-8 text-center text-sm text-slate-400">{tr('جاري التحميل...', 'Loading...')}</div>
       ) : friends.length === 0 ? (
-        <div className="py-8 text-center text-sm text-zinc-400">
-          <Users className="mx-auto mb-2 h-8 w-8 text-zinc-600" />
-          لا يوجد أصدقاء مضافون بعد. ابحث عن اللاعبين لإضافتهم!
+        <div className="py-8 text-center text-sm text-slate-400">
+          <Users className="mx-auto mb-2 h-8 w-8 text-slate-600" />
+          {tr('لا يوجد أصدقاء بعد. ابحث عن لاعبين لإضافتهم!', 'No friends yet. Search for players to add them!')}
         </div>
       ) : (
         <div className="space-y-2.5">
           {friends.map((f) => (
             <div
               key={f.username}
-              className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#181c28] p-3"
+              className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#1A2336] p-3"
             >
               <div className="flex min-w-0 items-center gap-2.5">
                 {f.avatar ? (
                   <img
                     src={f.avatar}
                     alt={f.displayName}
-                    className="h-10 w-10 shrink-0 rounded-full border border-[#F5B82E] object-cover"
+                    className="h-10 w-10 shrink-0 rounded-full border border-[#10B981] object-cover"
                   />
                 ) : (
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#F5B82E] bg-[#9F1239] font-black text-[#F5B82E]">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#10B981] bg-[#121927] font-black text-[#34D399]">
                     {getInitialsAvatar(f.displayName)}
                   </div>
                 )}
                 <div className="min-w-0">
                   <div className="truncate text-sm font-extrabold text-white">{f.displayName}</div>
-                  <div className="flex items-center gap-1.5 text-xs text-zinc-400">
+                  <div className="flex items-center gap-1.5 text-xs text-slate-400">
                     <span className="font-latin">@{f.username}</span>
                     <span>·</span>
-                    <span className={f.online ? 'text-emerald-400' : 'text-zinc-500'}>
-                      {f.online ? 'متصل' : 'غير متصل'}
+                    <span className={f.online ? 'text-emerald-400' : 'text-slate-500'}>
+                      {f.online ? tr('متصل', 'Online') : tr('غير متصل', 'Offline')}
                     </span>
                   </div>
                 </div>
@@ -592,16 +681,16 @@ export function FriendsModal({
                     onClose();
                     onOpenDMWith({ username: f.username, displayName: f.displayName, avatar: f.avatar });
                   }}
-                  title="مراسلة خاصة"
-                  className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl bg-[#F5B82E] text-black"
+                  title={tr('مراسلة خاصة', 'Direct Message')}
+                  className="flex min-h-[42px] min-w-[42px] items-center justify-center rounded-xl bg-[#10B981] text-black"
                 >
                   <MessageCircle className="h-4 w-4" />
                 </button>
                 <button
                   type="button"
                   onClick={() => handleRemove(f.username)}
-                  title="حذف صديق"
-                  className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl bg-zinc-800 text-rose-400 hover:bg-rose-950"
+                  title={tr('حذف صديق', 'Remove Friend')}
+                  className="flex min-h-[42px] min-w-[42px] items-center justify-center rounded-xl bg-[#121927] text-rose-400 hover:bg-rose-950"
                 >
                   <UserMinus className="h-4 w-4" />
                 </button>
@@ -630,6 +719,7 @@ export function SearchUsersModal({
   onClose,
   onNotify,
 }: SearchUsersModalProps) {
+  const { tr } = useLang();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchUserItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -671,50 +761,56 @@ export function SearchUsersModal({
         prev.map((item) => (item.username === u.username ? { ...item, isFriend: !u.isFriend } : item))
       );
       onFriendsChanged();
-      onNotify(u.isFriend ? 'تمت إزالته من الأصدقاء.' : `تمت إضافة ${u.displayName} للأصدقاء!`);
+      onNotify(
+        u.isFriend
+          ? tr('تمت إزالته من الأصدقاء.', 'Removed from friends.')
+          : tr(`تمت إضافة ${u.displayName} للأصدقاء!`, `${u.displayName} added to friends!`)
+      );
     }
   };
 
   return (
-    <ModalShell title="البحث عن لاعبين" onClose={onClose}>
+    <ModalShell title={tr('البحث عن لاعبين', 'Find Players')} onClose={onClose}>
       <div className="space-y-4">
         <div className="relative">
-          <Search className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+          <Search className="pointer-events-none absolute top-1/2 start-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="ابحث باسم المستخدم أو الاسم..."
-            className="min-h-[46px] w-full rounded-xl border border-white/15 bg-black/70 pr-10 pl-3 text-sm text-white placeholder:text-zinc-500 focus:border-[#F5B82E] focus:outline-none"
+            placeholder={tr('ابحث باسم المستخدم أو الاسم...', 'Search by username or name...')}
+            className="min-h-[46px] w-full rounded-xl border border-white/10 bg-[#0A0F1A] ps-10 pe-3 text-sm text-white placeholder:text-slate-500 focus:border-[#10B981] focus:outline-none"
           />
         </div>
 
         {loading ? (
-          <div className="py-6 text-center text-sm text-zinc-400">جاري البحث...</div>
+          <div className="py-6 text-center text-sm text-slate-400">{tr('جاري البحث...', 'Searching...')}</div>
         ) : results.length === 0 ? (
-          <div className="py-6 text-center text-sm text-zinc-400">لم يتم العثور على لاعبين مطابقين.</div>
+          <div className="py-6 text-center text-sm text-slate-400">
+            {tr('لم يتم العثور على لاعبين مطابقين.', 'No matching players found.')}
+          </div>
         ) : (
           <div className="space-y-2">
             {results.map((u) => (
               <div
                 key={u.username}
-                className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#181c28] p-3"
+                className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#1A2336] p-3"
               >
                 <div className="flex min-w-0 items-center gap-2.5">
                   {u.avatar ? (
                     <img
                       src={u.avatar}
                       alt={u.displayName}
-                      className="h-10 w-10 shrink-0 rounded-full border border-[#F5B82E] object-cover"
+                      className="h-10 w-10 shrink-0 rounded-full border border-[#10B981] object-cover"
                     />
                   ) : (
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#F5B82E] bg-[#9F1239] font-black text-[#F5B82E]">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#10B981] bg-[#121927] font-black text-[#34D399]">
                       {getInitialsAvatar(u.displayName)}
                     </div>
                   )}
                   <div className="min-w-0">
                     <div className="truncate text-sm font-extrabold text-white">{u.displayName}</div>
-                    <div className="font-latin text-xs text-zinc-400">@{u.username}</div>
+                    <div className="font-latin text-xs text-slate-400">@{u.username}</div>
                   </div>
                 </div>
 
@@ -725,19 +821,17 @@ export function SearchUsersModal({
                       onClose();
                       onOpenDMWith({ username: u.username, displayName: u.displayName, avatar: u.avatar });
                     }}
-                    title="محادثة خاصة"
-                    className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl bg-zinc-800 text-[#F5B82E] hover:bg-zinc-700"
+                    title={tr('محادثة خاصة', 'Direct Message')}
+                    className="flex min-h-[42px] min-w-[42px] items-center justify-center rounded-xl bg-[#121927] text-[#34D399] hover:bg-white/10"
                   >
                     <MessageCircle className="h-4 w-4" />
                   </button>
                   <button
                     type="button"
                     onClick={() => toggleFriend(u)}
-                    title={u.isFriend ? 'إزالة من الأصدقاء' : 'إضافة صديق'}
-                    className={`flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl ${
-                      u.isFriend
-                        ? 'bg-emerald-950 text-emerald-300'
-                        : 'bg-[#F5B82E] text-black'
+                    title={u.isFriend ? tr('إزالة من الأصدقاء', 'Remove friend') : tr('إضافة صديق', 'Add friend')}
+                    className={`flex min-h-[42px] min-w-[42px] items-center justify-center rounded-xl ${
+                      u.isFriend ? 'bg-emerald-950 text-emerald-300' : 'bg-[#10B981] text-black'
                     }`}
                   >
                     {u.isFriend ? <Check className="h-4 w-4" /> : <UserPlus className="h-4 w-4" />}
@@ -761,6 +855,7 @@ interface MafiaChatModalProps {
 }
 
 export function MafiaChatModal({ messages, myUsername, onSend, onClose }: MafiaChatModalProps) {
+  const { tr } = useLang();
   const [text, setText] = useState('');
   const endRef = useRef<HTMLDivElement | null>(null);
 
@@ -777,17 +872,17 @@ export function MafiaChatModal({ messages, myUsername, onSend, onClose }: MafiaC
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm">
-      <div className="flex h-[520px] max-h-[85vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border-2 border-rose-600 bg-[#16080c] shadow-[0_0_40px_rgba(225,29,72,0.3)]">
-        <div className="flex items-center justify-between border-b border-rose-500/40 bg-rose-950/70 px-4 py-3">
+      <div className="flex h-[520px] max-h-[85vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border-2 border-rose-500/70 bg-[#150c14] shadow-2xl">
+        <div className="flex items-center justify-between border-b border-rose-500/30 bg-rose-950/60 px-4 py-3">
           <div className="flex items-center gap-2 text-base font-black text-rose-200">
             <Skull className="h-5 w-5 text-rose-400" />
-            <span>شات المافيا السري</span>
+            <span>{tr('شات المافيا السري', 'Secret Mafia Chat')}</span>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="إغلاق"
-            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-rose-200 hover:bg-rose-900/60"
+            aria-label={tr('إغلاق', 'Close')}
+            className="flex min-h-[42px] min-w-[42px] items-center justify-center rounded-xl text-rose-200 hover:bg-rose-900/60"
           >
             <X className="h-5 w-5" />
           </button>
@@ -796,7 +891,10 @@ export function MafiaChatModal({ messages, myUsername, onSend, onClose }: MafiaC
         <div className="flex-1 space-y-2.5 overflow-y-auto p-4">
           {messages.length === 0 ? (
             <div className="py-12 text-center text-xs font-bold text-rose-300/70">
-              تواصل هنا مع أعضاء المافيا سراً لاختيار الضحايا دون علم المدينة.
+              {tr(
+                'تواصل هنا مع أعضاء المافيا سراً لاختيار الضحايا دون علم المدينة.',
+                'Coordinate secretly with your Mafia teammates here.'
+              )}
             </div>
           ) : (
             messages.map((m) => {
@@ -805,11 +903,11 @@ export function MafiaChatModal({ messages, myUsername, onSend, onClose }: MafiaC
                 <div key={m.id} className={`flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
                   <div
                     className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-sm ${
-                      mine ? 'bg-rose-700 text-white' : 'border border-rose-700/40 bg-black/60 text-rose-100'
+                      mine ? 'bg-rose-600 text-white' : 'border border-rose-700/40 bg-black/60 text-rose-100'
                     }`}
                   >
                     <div className="mb-0.5 text-[11px] font-bold text-rose-300">
-                      {mine ? 'أنت' : m.senderName}
+                      {mine ? tr('أنت', 'You') : m.senderName}
                     </div>
                     <div className="break-words">{m.text}</div>
                   </div>
@@ -825,7 +923,7 @@ export function MafiaChatModal({ messages, myUsername, onSend, onClose }: MafiaC
             type="text"
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder="رسالة سرية للمافيا..."
+            placeholder={tr('رسالة سرية للمافيا...', 'Secret Mafia message...')}
             className="min-h-[44px] flex-1 rounded-xl border border-rose-500/40 bg-[#1e0b11] px-3 text-sm text-white placeholder:text-rose-300/50 focus:border-rose-400 focus:outline-none"
           />
           <button
@@ -864,6 +962,7 @@ export function DMDrawer({
   onSendDM,
   onClose,
 }: DMDrawerProps) {
+  const { tr } = useLang();
   const [friends, setFriends] = useState<SearchUserItem[]>([]);
   const [text, setText] = useState('');
   const endRef = useRef<HTMLDivElement | null>(null);
@@ -909,54 +1008,55 @@ export function DMDrawer({
 
   return (
     <div className="fixed inset-0 z-50 flex justify-start bg-black/75 backdrop-blur-sm">
-      <div className="flex h-full w-full max-w-md flex-col border-l border-[#F5B82E]/40 bg-[#121216] shadow-2xl">
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-white/10 bg-[#17171d] px-4 py-3">
+      <div className="flex h-full w-full max-w-md flex-col border-e border-white/15 bg-[#0A0F1A] shadow-2xl">
+        <div className="flex items-center justify-between border-b border-white/10 bg-[#121927] px-4 py-3">
           {selectedPeer ? (
             <div className="flex items-center gap-3">
               <button
                 type="button"
                 onClick={() => onSelectPeer(null)}
-                className="min-h-[40px] rounded-lg bg-zinc-800 px-2.5 text-xs font-bold text-[#F5B82E]"
+                className="min-h-[38px] rounded-lg bg-[#1A2336] px-2.5 text-xs font-bold text-[#34D399]"
               >
-                رجوع
+                {tr('رجوع', 'Back')}
               </button>
               {selectedPeer.avatar ? (
                 <img
                   src={selectedPeer.avatar}
                   alt={selectedPeer.displayName}
-                  className="h-9 w-9 rounded-full border border-[#F5B82E] object-cover"
+                  className="h-9 w-9 rounded-full border border-[#10B981] object-cover"
                 />
               ) : (
-                <div className="flex h-9 w-9 items-center justify-center rounded-full border border-[#F5B82E] bg-[#9F1239] text-sm font-black text-[#F5B82E]">
+                <div className="flex h-9 w-9 items-center justify-center rounded-full border border-[#10B981] bg-[#1A2336] text-sm font-black text-[#34D399]">
                   {getInitialsAvatar(selectedPeer.displayName)}
                 </div>
               )}
               <div>
                 <div className="text-sm font-black text-white">{selectedPeer.displayName}</div>
-                <div className="font-latin text-[11px] text-zinc-400">@{selectedPeer.username}</div>
+                <div className="font-latin text-[11px] text-slate-400">@{selectedPeer.username}</div>
               </div>
             </div>
           ) : (
-            <div className="text-base font-black text-[#F5B82E]">الرسائل الخاصة</div>
+            <div className="text-base font-black text-[#34D399]">{tr('الرسائل الخاصة', 'Direct Messages')}</div>
           )}
 
           <button
             type="button"
             onClick={onClose}
-            aria-label="إغلاق الخاص"
-            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-zinc-400 hover:bg-white/10 hover:text-white"
+            aria-label={tr('إغلاق الخاص', 'Close DMs')}
+            className="flex min-h-[42px] min-w-[42px] items-center justify-center rounded-xl text-slate-400 hover:bg-white/10 hover:text-white"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        {/* Body */}
         {!selectedPeer ? (
           <div className="flex-1 space-y-2 overflow-y-auto p-4">
             {friends.length === 0 ? (
-              <div className="py-12 text-center text-sm text-zinc-400">
-                اختر صديقاً أو ابحث عن لاعب من شريط الأدوات لبدء محادثة خاصة.
+              <div className="py-12 text-center text-sm text-slate-400">
+                {tr(
+                  'أضف أصدقاء من القائمة للبدء بالمحادثة الخاصة.',
+                  'Add friends from the menu to start a direct chat.'
+                )}
               </div>
             ) : (
               friends.map((f) => (
@@ -970,28 +1070,28 @@ export function DMDrawer({
                       avatar: f.avatar,
                     })
                   }
-                  className="flex min-h-[60px] w-full items-center justify-between rounded-xl border border-white/10 bg-[#1b1b22] p-3 text-right transition hover:border-[#F5B82E]/50"
+                  className="flex min-h-[60px] w-full items-center justify-between rounded-xl border border-white/10 bg-[#121927] p-3 text-start transition hover:border-[#10B981]/50"
                 >
                   <div className="flex items-center gap-3">
                     {f.avatar ? (
                       <img
                         src={f.avatar}
                         alt={f.displayName}
-                        className="h-10 w-10 rounded-full border border-[#F5B82E] object-cover"
+                        className="h-10 w-10 rounded-full border border-[#10B981] object-cover"
                       />
                     ) : (
-                      <div className="flex h-10 w-10 items-center justify-center rounded-full border border-[#F5B82E] bg-[#9F1239] font-black text-[#F5B82E]">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-full border border-[#10B981] bg-[#1A2336] font-black text-[#34D399]">
                         {getInitialsAvatar(f.displayName)}
                       </div>
                     )}
                     <div>
                       <div className="text-sm font-extrabold text-white">{f.displayName}</div>
-                      <div className="text-xs text-zinc-400">
-                        {f.online ? 'متصل الآن' : 'غير متصل'}
+                      <div className="text-xs text-slate-400">
+                        {f.online ? tr('متصل الآن', 'Online') : tr('غير متصل', 'Offline')}
                       </div>
                     </div>
                   </div>
-                  <MessageCircle className="h-4 w-4 text-[#F5B82E]" />
+                  <MessageCircle className="h-4 w-4 text-[#34D399]" />
                 </button>
               ))
             )}
@@ -1000,8 +1100,8 @@ export function DMDrawer({
           <>
             <div className="flex-1 space-y-2.5 overflow-y-auto p-4">
               {thread.length === 0 ? (
-                <div className="py-12 text-center text-xs text-zinc-500">
-                  ابدأ المحادثة مع {selectedPeer.displayName}...
+                <div className="py-12 text-center text-xs text-slate-500">
+                  {tr(`ابدأ المحادثة مع ${selectedPeer.displayName}...`, `Start chatting with ${selectedPeer.displayName}...`)}
                 </div>
               ) : (
                 thread.map((m) => {
@@ -1010,7 +1110,7 @@ export function DMDrawer({
                     <div key={m.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
                       <div
                         className={`max-w-[82%] rounded-2xl px-3.5 py-2 text-sm ${
-                          mine ? 'bg-[#9F1239] text-white' : 'bg-[#23232c] text-zinc-100'
+                          mine ? 'bg-[#10B981] text-black font-bold' : 'bg-[#1A2336] text-slate-100'
                         }`}
                       >
                         <div className="break-words leading-relaxed">{m.text}</div>
@@ -1022,17 +1122,17 @@ export function DMDrawer({
               <div ref={endRef} />
             </div>
 
-            <form onSubmit={submit} className="flex gap-2 border-t border-white/10 bg-black/60 p-3">
+            <form onSubmit={submit} className="flex gap-2 border-t border-white/10 bg-[#121927] p-3">
               <input
                 type="text"
                 value={text}
                 onChange={(e) => setText(e.target.value)}
-                placeholder="اكتب رسالة خاصة..."
-                className="min-h-[44px] flex-1 rounded-xl border border-white/15 bg-[#1b1b22] px-3 text-sm text-white placeholder:text-zinc-500 focus:border-[#F5B82E] focus:outline-none"
+                placeholder={tr('اكتب رسالة خاصة...', 'Write a message...')}
+                className="min-h-[44px] flex-1 rounded-xl border border-white/10 bg-[#0A0F1A] px-3 text-sm text-white placeholder:text-slate-500 focus:border-[#10B981] focus:outline-none"
               />
               <button
                 type="submit"
-                className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl bg-[#F5B82E] text-black"
+                className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl bg-[#10B981] text-black"
               >
                 <Send className="h-4 w-4" />
               </button>

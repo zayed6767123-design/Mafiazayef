@@ -17,6 +17,7 @@ import {
 import { TopBar } from './components/TopBar.tsx';
 import type { ImposterCategoryId } from './data/imposterWords.ts';
 import { useVoiceChat } from './hooks/useVoiceChat.ts';
+import { useLang } from './i18n.tsx';
 import type {
   DetectiveClue,
   DirectMessage,
@@ -47,6 +48,7 @@ const INITIAL_PRIVATE_STATE: PrivateGameStatePayload = {
 };
 
 export default function App() {
+  const { tr } = useLang();
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<PublicUser | null>(null);
   const [socket, setSocket] = useState<Socket | null>(null);
@@ -215,7 +217,7 @@ export default function App() {
         setShowRoleModal(true);
         playGameSound('reveal', globalMute);
         if (wasLobby) {
-          showToast('بدأت اللعبة الآن! اكشف بطاقتك السرية');
+          showToast(tr('بدأت اللعبة الآن! اكشف بطاقتك السرية', 'Match started! Reveal your secret card'));
           try {
             navigator.vibrate?.([120, 60, 120]);
           } catch {
@@ -419,7 +421,7 @@ export default function App() {
       {reconnecting && user && (
         <div className="sticky top-14 z-30 flex items-center justify-center gap-2 bg-amber-400 px-4 py-2 text-xs font-black text-black shadow-lg">
           <RefreshCw className="h-4 w-4 animate-spin" />
-          <span>جاري إعادة الاتصال بالخادم واستعادة الغرفة...</span>
+          <span>{tr('جاري إعادة الاتصال بالخادم واستعادة الغرفة...', 'Reconnecting to server and restoring room...')}</span>
         </div>
       )}
 
@@ -442,6 +444,7 @@ export default function App() {
             }
             onCreateRoom={handleCreateRoom}
             onJoinRoom={handleJoinRoom}
+            onNotify={showToast}
             busy={busy}
           />
         ) : room.phase === 'lobby' ? (
@@ -578,7 +581,7 @@ export default function App() {
           className={`fixed bottom-6 left-1/2 z-[100] w-[90%] max-w-sm -translate-x-1/2 rounded-xl border px-4 py-3 text-center text-sm font-extrabold shadow-2xl transition ${
             toast.isError
               ? 'border-rose-500 bg-rose-950/95 text-rose-200'
-              : 'border-[#F5B82E] bg-[#12151e]/95 text-white'
+              : 'border-[#10B981] bg-[#121927]/95 text-white'
           }`}
         >
           {toast.text}

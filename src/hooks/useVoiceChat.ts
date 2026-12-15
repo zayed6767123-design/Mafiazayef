@@ -79,17 +79,15 @@ export function useVoiceChat({
   }, []);
 
   const unlockAudio = useCallback(() => {
-    let anyBlocked = false;
-    for (const audio of audioElsRef.current.values()) {
-      audio
-        .play()
-        .catch(() => {
-          anyBlocked = true;
-        });
-    }
-    if (!anyBlocked) {
+    const els = [...audioElsRef.current.values()];
+    if (els.length === 0) {
       setNeedsAudioUnlock(false);
+      return;
     }
+    Promise.allSettled(els.map((audio) => audio.play())).then((results) => {
+      const anyBlocked = results.some((r) => r.status === 'rejected');
+      setNeedsAudioUnlock(anyBlocked);
+    });
   }, []);
 
   // Automatically attempt unlock on user interaction whenever browser blocked autoplay
@@ -143,6 +141,9 @@ export function useVoiceChat({
     let stopped = false;
     let rafId = 0;
     const ctx = new Ctx();
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
     const source = ctx.createMediaStreamSource(localStreamRef.current);
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 256;

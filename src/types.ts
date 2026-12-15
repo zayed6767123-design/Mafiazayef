@@ -220,7 +220,7 @@ export const ROLE_META: Record<
     english: 'CITIZEN',
     description: 'استمع للنقاش، حلل الأدلة الجنائية وسجل التصويت، وصوّت لكشف المافيا.',
     image: '/src/assets/images/role_citizen_1797334151202.jpg',
-    accentColor: '#FFC928',
+    accentColor: '#10b981',
     badgeBg: 'bg-amber-950/90 border-amber-400 text-amber-200',
   },
 };
@@ -251,4 +251,4 @@ export const IMPOSTER_ROLE_META: Record<
   },
 };
 
-export const APP_LOGO_SRC = '/assets/aistudio/logo_ceab797f.png';
+export const APP_LOGO_SRC = '/src/assets/images/suspect_game_logo_1797341802225.jpg';

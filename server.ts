@@ -903,7 +903,7 @@ function resolveVotingPhase(room: InternalRoom): void {
 }
 
 // -------------------------
-// Imposter Game Engine (إمبوستر زايد)
+// Imposter Game Engine (إمبوستر)
 // -------------------------
 function enterImposterHintsPhase(room: InternalRoom): void {
   room.phase = 'hints';
@@ -1649,7 +1649,7 @@ async function bootstrap() {
 
         pushSystemMessage(
           room,
-          `أنشأ ${userRecord.displayName} غرفة ${gameType === 'imposter' ? 'إمبوستر زايد' : 'مافيا زايد'} بنجاح.`
+          `أنشأ ${userRecord.displayName} غرفة ${gameType === 'imposter' ? 'إمبوستر' : 'المافيا'} بنجاح.`
         );
         rooms.set(code, room);
         userActiveRoom.set(currentUser, code);
@@ -1901,7 +1901,7 @@ async function bootstrap() {
 
       room.phase = 'reveal';
       room.lastEventText = `الفئة: ${categoryDef.label} — تم توزيع البطاقات السرية! اكشف بطاقتك الآن.`;
-      pushSystemMessage(room, `🕵️ بدأت لعبة إمبوستر زايد (الفئة: ${categoryDef.label})! افحص بطاقتك سراً.`);
+      pushSystemMessage(room, `🕵️ بدأت لعبة إمبوستر (الفئة: ${categoryDef.label})! افحص بطاقتك سراً.`);
 
       startPhaseTimer(room, REVEAL_SECONDS, () => enterImposterHintsPhase(room));
       emitRoomState(room);
